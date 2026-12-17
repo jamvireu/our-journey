@@ -1,6 +1,6 @@
 // 1) Isi dua nilai ini dari Supabase Project Settings > API
-const SUPABASE_URL = "PASTE_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "PASTE_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://gyeanktoxvprzpbhbqpp.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd5ZWFua3RveHZwcnpwYmhicXBwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0OTg1NDIsImV4cCI6MjExMzA3NDU0Mn0.br9dbP0Pr9eJECZpvXGivKkEqkYuyY8R_hb0cxup4wM";
 const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.startsWith("PASTE_");
 const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
