@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fff1f6">
+  <title>Our Wedding Journey ♡</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="authScreen" class="auth-wrap">
+    <section class="auth-card">
+      <div class="brand-mark">♡</div><p class="eyebrow">A LITTLE JOURNEY TO FOREVER</p>
+      <h1>Our Wedding<br><em>Journey</em></h1>
+      <p class="muted">Rencanakan hari istimewa kalian, bersama-sama.</p>
+      <div id="configNotice" class="notice hidden">Lengkapi URL dan anon key Supabase di <code>app.js</code> terlebih dahulu.</div>
+      <form id="authForm">
+        <label>Email<input id="email" type="email" placeholder="nama@email.com" required></label>
+        <label>Password<input id="password" type="password" minlength="6" placeholder="Minimal 6 karakter" required></label>
+        <button class="btn primary full" id="authSubmit">Masuk</button>
+      </form>
+      <button class="text-btn" id="toggleAuth">Belum punya akun? Daftar</button>
+      <p id="authMessage" class="form-message"></p>
+    </section>
+  </div>
+
+  <div id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="side-brand"><span>♡</span><div><b>Our Wedding</b><small>JOURNEY PLANNER</small></div></div>
+      <div class="workspace" id="workspaceName">Our little story</div>
+      <nav id="nav">
+        <button class="nav-item active" data-page="dashboard">⌂ <span>Dashboard</span></button>
+        <button class="nav-item" data-page="budget">＄ <span>Budget planner</span></button>
+        <button class="nav-item" data-page="savings">♡ <span>Tabungan</span></button>
+        <button class="nav-item" data-page="vendors">✿ <span>Vendor</span></button>
+        <button class="nav-item" data-page="tasks">✓ <span>Checklist</span></button>
+        <button class="nav-item" data-page="guests">♧ <span>Daftar tamu</span></button>
+        <button class="nav-item" data-page="timeline">◷ <span>Timeline</span></button>
+        <button class="nav-item" data-page="notes">✧ <span>Catatan & inspirasi</span></button>
+      </nav>
+      <div class="side-bottom"><div id="userEmail" class="muted small"></div><button id="logout" class="btn ghost full">Keluar</button></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar"><div><p class="eyebrow">YOUR STORY, YOUR DAY</p><h2 id="pageTitle">Dashboard</h2></div><div class="top-actions"><span class="online-dot"></span><span class="muted small">Tersimpan online</span><button id="inviteBtn" class="btn soft">＋ Undang pasangan</button></div></header>
+      <section id="workspaceSetup" class="panel hidden"></section>
+      <section id="pageContent"></section>
+      <footer>Made with love ♡ <span>Our Wedding Journey</span></footer>
+    </main>
+  </div>
+  <div id="modal" class="modal hidden"><div class="modal-card"><button class="modal-close" id="modalClose">×</button><h3 id="modalTitle">Tambah data</h3><form id="dataForm"></form></div></div>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body></html>
