@@ -73,13 +73,44 @@ function renderTable(key,data){
  const cols=tables[key].fields.filter(f=>!["notes","url"].includes(f[0])).slice(0,6);
  return `<div class="table-wrap"><table><thead><tr>${cols.map(f=>`<th>${f[1]}</th>`).join("")}<th>Aksi</th></tr></thead><tbody>${data.map(r=>`<tr>${cols.map(f=>`<td>${f[0]==="planned"||f[0]==="actual"||f[0]==="amount"||f[0]==="price"||f[0]==="dp"||f[0]==="paid"?rupiah(r[f[0]]):escapeHtml(r[f[0]]||"-")}</td>`).join("")}<td class="actions"><button data-edit="${r.id}">Edit</button><button class="del" data-delete="${r.id}">Hapus</button></td></tr>`).join("")}</tbody></table></div>`;
 }
+let countdownTimer=null;
+function countdownMarkup(date,label,kind){
+ if(!date)return `<div class="countdown-empty">Tanggal ${label.lower} belum ditentukan.</div>`;
+ return `<div class="countdown-clock" data-countdown="${date}" data-kind="${kind}"><div class="countdown-days">--</div><div class="countdown-caption">HARI LAGI</div><div class="countdown-detail">-- hari · -- jam · -- menit · -- detik</div><div class="countdown-date">${new Date(date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})}</div></div>`;
+}
+function updateCountdowns(){
+ document.querySelectorAll("[data-countdown]").forEach(el=>{
+  const target=new Date(el.dataset.countdown+"T00:00:00").getTime(),diff=target-Date.now();
+  const days=el.querySelector(".countdown-days"),detail=el.querySelector(".countdown-detail");
+  if(diff<=0){days.textContent=diff>-86400000?"Hari ini":"Selesai ♡";detail.textContent=diff<=-86400000?"Semoga menjadi kenangan terindah ♡":"Selamat menjalani hari istimewa!";return}
+  const d=Math.floor(diff/86400000),h=Math.floor(diff%86400000/3600000),m=Math.floor(diff%3600000/60000),s=Math.floor(diff%60000/1000);
+  days.textContent=d;detail.textContent=`${d} hari · ${h} jam · ${m} menit · ${s} detik`;
+ });
+}
+async function editEventDates(){
+ const {data,error}=await db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle();
+ if(error)return toast(error.message);
+ const d=data||{};
+ $("modalTitle").textContent="Atur tanggal istimewa ♡";
+ $("dataForm").innerHTML=`<p class="muted small">Tanggal ini akan terlihat oleh kamu dan pasangan.</p><label class="field">Tanggal tunangan<input name="engagement_date" type="date" value="${d.engagement_date||""}"></label><label class="field">Tanggal pernikahan<input name="wedding_date" type="date" value="${d.wedding_date||""}"></label><button class="btn primary full" type="submit">Simpan tanggal</button>`;
+ $("modal").classList.remove("hidden");
+ $("dataForm").onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(e.target));const payload={workspace_id:workspace.id,engagement_date:values.engagement_date||null,wedding_date:values.wedding_date||null};
+  const result=d.id?await db.from("event_dates").update(payload).eq("id",d.id):await db.from("event_dates").insert(payload);
+  if(result.error)return toast(result.error.message);$("modal").classList.add("hidden");toast("Tanggal berhasil disimpan ♡");render();
+ };
+}
 async function renderDashboard(){
- const [budget,savings,vendors,tasks,guests]=await Promise.all(["budget","savings","vendors","tasks","guests"].map(getRows));
+ if(countdownTimer)clearInterval(countdownTimer);
+ const [budget,savings,vendors,tasks,guests,eventResult]=await Promise.all([...["budget","savings","vendors","tasks","guests"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()]);
+ if(eventResult.error){toast(eventResult.error.message);return}
+ const eventDates=eventResult.data||{};
  const planned=budget.reduce((a,r)=>a+Number(r.planned||0),0),spent=budget.reduce((a,r)=>a+Number(r.actual||0),0),saved=savings.reduce((a,r)=>a+Number(r.amount||0),0),done=tasks.filter(r=>r.status==="Selesai").length;
  const guestCount=guests.reduce((a,r)=>a+Number(r.count||1),0),pct=tasks.length?Math.round(done/tasks.length*100):0;
- $("pageContent").innerHTML=`<div class="grid stats"><div class="stat"><div class="stat-label">Total anggaran</div><div class="stat-value">${rupiah(planned)}</div><div class="small muted">Rencana biaya</div></div><div class="stat"><div class="stat-label">Pengeluaran</div><div class="stat-value">${rupiah(spent)}</div><div class="small muted">Realisasi biaya</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(saved)}</div><div class="small muted">Akumulasi setoran</div></div><div class="stat"><div class="stat-label">Daftar tamu</div><div class="stat-value">${guestCount}</div><div class="small muted">Estimasi orang</div></div></div>
+ $("pageContent").innerHTML=`<div class="countdown-heading"><div><p class="eyebrow">COUNTDOWN TO OUR SPECIAL DAYS</p><h3>Menuju hari istimewa kita ♡</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div><button class="btn primary" id="editEventDates">Atur tanggal</button></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-icon">♡</div><div class="countdown-title">Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-icon">✿</div><div class="countdown-title">Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
+ <div class="grid stats"><div class="stat"><div class="stat-label">Total anggaran</div><div class="stat-value">${rupiah(planned)}</div><div class="small muted">Rencana biaya</div></div><div class="stat"><div class="stat-label">Pengeluaran</div><div class="stat-value">${rupiah(spent)}</div><div class="small muted">Realisasi biaya</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(saved)}</div><div class="small muted">Akumulasi setoran</div></div><div class="stat"><div class="stat-label">Daftar tamu</div><div class="stat-value">${guestCount}</div><div class="small muted">Estimasi orang</div></div></div>
  <div class="grid two-col"><div class="panel"><div class="section-head"><h3>Progress persiapan ♡</h3><span class="pill">${pct}% selesai</span></div><div class="progress"><span style="width:${pct}%"></span></div><p class="muted small">${done} dari ${tasks.length} tugas telah diselesaikan.</p><button class="btn soft" onclick="page='tasks';render()">Buka checklist</button></div><div class="panel"><div class="section-head"><h3>Ringkasan budget</h3><span class="pill pink">Keuangan</span></div><p class="muted small">Realisasi dibandingkan anggaran.</p><h3>${rupiah(Math.max(planned-spent,0))}</h3><p class="muted small">Sisa anggaran berdasarkan data saat ini.</p><div class="progress"><span style="width:${planned?Math.min(100,spent/planned*100):0}%"></span></div></div></div>
  <div class="panel" style="margin-top:16px"><div class="section-head"><h3>Mulai dari sini</h3></div><div class="grid stats"><button class="btn soft" onclick="page='budget';render()">＋ Atur budget</button><button class="btn soft" onclick="page='vendors';render()">＋ Tambah vendor</button><button class="btn soft" onclick="page='tasks';render()">＋ Buat checklist</button><button class="btn soft" onclick="page='savings';render()">＋ Catat tabungan</button></div></div>`;
+ $("editEventDates").onclick=editEventDates;updateCountdowns();countdownTimer=setInterval(updateCountdowns,1000);
 }
 function openForm(key,row=null){
  const def=tables[key];$("modalTitle").textContent=(row?"Edit ":"Tambah ")+def.label;
