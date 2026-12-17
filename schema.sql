@@ -80,3 +80,20 @@ create policy "authenticated users can create workspace" on public.workspaces fo
 create policy "owner can update workspace" on public.workspaces for update to authenticated using (owner_id=auth.uid()) with check (owner_id=auth.uid());
 create policy "members can view memberships" on public.workspace_members for select to authenticated using (public.is_workspace_member(workspace_id) or user_id=auth.uid());
 create policy "users can join as themselves" on public.workspace_members for insert to authenticated with check (user_id=auth.uid());
+
+
+-- Tanggal tunangan dan pernikahan bersama untuk setiap workspace
+create table if not exists public.event_dates (
+ id uuid primary key default gen_random_uuid(),
+ workspace_id uuid not null unique references public.workspaces(id) on delete cascade,
+ engagement_date date,
+ wedding_date date,
+ created_at timestamptz default now(),
+ updated_at timestamptz default now()
+);
+alter table public.event_dates enable row level security;
+drop policy if exists "members can manage event dates" on public.event_dates;
+create policy "members can manage event dates" on public.event_dates
+ for all to authenticated
+ using (public.is_workspace_member(workspace_id))
+ with check (public.is_workspace_member(workspace_id));
