@@ -73,9 +73,28 @@ create table if not exists public.notes (
  name text not null, category text, url text, image_url text, notes text,
  created_at timestamptz default now()
 );
+create table if not exists public.wedding_settings (
+ id uuid primary key default gen_random_uuid(),
+ workspace_id uuid not null unique references public.workspaces(id) on delete cascade,
+ bride_name text,
+ groom_name text,
+ wedding_date date,
+ engagement_time text,
+ wedding_time text,
+ location text,
+ map_url text,
+ hashtag text,
+ time_zone text default 'WIB',
+ guest_estimate integer,
+ language text default 'id',
+ created_at timestamptz default now(),
+ updated_at timestamptz default now()
+);
 
 alter table public.budget add column if not exists paid boolean default false;
 alter table public.notes add column if not exists image_url text;
+alter table public.wedding_settings add column if not exists engagement_time text;
+alter table public.wedding_settings add column if not exists wedding_time text;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('wedding-assets','wedding-assets',true,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
@@ -107,7 +126,7 @@ create policy "members can delete wedding assets" on storage.objects
 alter table workspaces enable row level security;
 alter table workspace_members enable row level security;
 do $$ declare t text; begin
- foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes'] loop
+ foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','wedding_settings'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('drop policy if exists "members can manage own workspace data" on public.%I',t);
   execute format('create policy "members can manage own workspace data" on public.%I for all to authenticated using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id))',t);
