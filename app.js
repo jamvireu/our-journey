@@ -8,6 +8,7 @@ let user=null, workspace=null, page="dashboard", authMode="login", rows={};
 const $=id=>document.getElementById(id);
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const normalizeAssignee=value=>value==="Keduanya"?"Both":value||"Both";
 const tables={
  budget:{title:"Budget planner",label:"Anggaran",fields:[["name","Nama kebutuhan","text",true],["category","Kategori","text",true],["planned","Anggaran (Rp)","number",true],["actual","Realisasi (Rp)","number",false],["paid","Sudah dibayar","boolean",false],["due_date","Tanggal","date",false],["notes","Catatan","textarea",false]]},
  savings:{title:"Tabungan",label:"Setoran",fields:[["date","Tanggal","date",true],["contributor","Disetor oleh","text",true],["amount","Jumlah (Rp)","number",true],["notes","Catatan","text",false]]},
@@ -63,7 +64,7 @@ async function render(){
  if(page==="dashboard"){await renderDashboard();return}
  const def=tables[page];rows[page]=await getRows(page);
  if(page==="budget"){renderBudget(rows[page]);return}
- if(page==="tasks"){renderTasks(rows[page]);return}
+ if(page==="tasks"){await renderTasks(rows[page]);return}
  if(page==="notes"){renderNotes(rows[page]);return}
  const guestSummary=page==="guests"?renderGuestSummary(rows[page]):"";
  content.innerHTML=`<div class="panel"><div class="toolbar"><div><h3>${def.title}</h3><p class="muted small">Data tersimpan dan dibagikan dengan pasangan.</p></div><button class="btn primary" id="addRow">Tambah ${def.label}</button></div>${guestSummary}${renderTable(page,rows[page])}</div>`;
@@ -83,10 +84,58 @@ function renderBudget(data){
  $("pageContent").querySelectorAll("[data-paid]").forEach(input=>input.onchange=async()=>{const {error}=await db.from("budget").update({paid:input.checked}).eq("id",input.dataset.paid);if(error)return toast(error.message);toast(input.checked?"Ditandai sudah dibayar":"Status pembayaran diperbarui")});
 }
 let taskFilter="All";
-function renderTasks(data){
+async function getCategoryOrder(){
+ const {data,error}=await db.from("task_category_order").select("name,sort_order").eq("workspace_id",workspace.id).order("sort_order",{ascending:true});
+ if(error){toast(error.message);return[]}
+ return data||[];
+}
+async function saveCategoryOrder(categories){
+ const payload=categories.map((name,index)=>({workspace_id:workspace.id,name,sort_order:index}));
+ const {error}=await db.from("task_category_order").upsert(payload,{onConflict:"workspace_id,name"});
+ if(error)return toast(error.message);
+ await renderTasks(rows.tasks||[]);
+ toast("Urutan kategori disimpan");
+}
+function showCategoryOrder(categories){
+ let list=[...categories];
+ const renderOrder=()=>{
+  $("dataForm").innerHTML=`<p class="muted small">Susun kategori dari atas ke bawah.</p><div class="category-order-list">${list.map((name,index)=>`<div class="category-order-row"><span>${escapeHtml(name)}</span><div><button type="button" class="icon-btn" data-category-up="${index}" title="Naik" ${index===0?"disabled":""}>↑</button><button type="button" class="icon-btn" data-category-down="${index}" title="Turun" ${index===list.length-1?"disabled":""}>↓</button></div></div>`).join("")}</div><button type="button" class="btn primary full" id="saveCategoryOrder">Simpan urutan</button>`;
+  $("dataForm").querySelectorAll("[data-category-up]").forEach(button=>button.onclick=()=>{const index=Number(button.dataset.categoryUp);[list[index-1],list[index]]=[list[index],list[index-1]];renderOrder()});
+  $("dataForm").querySelectorAll("[data-category-down]").forEach(button=>button.onclick=()=>{const index=Number(button.dataset.categoryDown);[list[index+1],list[index]]=[list[index],list[index+1]];renderOrder()});
+  $("saveCategoryOrder").onclick=async()=>{await saveCategoryOrder(list);$("modal").classList.add("hidden")};
+ };
+ $("modalTitle").textContent="Urutan kategori";
+ renderOrder();
+ $("modal").classList.remove("hidden");
+}
+async function renderTasks(data){
  const filters=["All","Jamal","Vira","Both"];
- $("pageContent").innerHTML=`<div class="task-page"><div class="task-header page-header"><div><h3>Checklist</h3><p class="muted small">Kelola langkah persiapan bersama pasangan.</p></div><button class="btn primary" id="addTask">+ Tambah tugas</button></div><div class="task-filters">${filters.map(filter=>`<button class="${taskFilter===filter?"active":""}" data-task-filter="${filter}">${filter==="All"?"Semua":filter==="Jamal"?"Jamal":filter==="Vira"?"Vira":"Keduanya"}</button>`).join("")}</div><div class="task-list">${data.filter(row=>taskFilter==="All"||row.pic===taskFilter||(taskFilter==="Both"&&row.pic==="Both")).length?data.filter(row=>taskFilter==="All"||row.pic===taskFilter||(taskFilter==="Both"&&row.pic==="Both")).map(row=>`<div class="task-row ${row.status==="Selesai"?"done":""}"><input type="checkbox" data-task-toggle="${row.id}" ${row.status==="Selesai"?"checked":""}><span class="task-copy"><strong>${escapeHtml(row.name||"-")}</strong><span><i>${escapeHtml(row.pic||"Keduanya")}</i><i>${escapeHtml(row.category||"Umum")}</i>${row.due_date?`<i>Deadline ${new Date(row.due_date+"T00:00:00").toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})}</i>`:""}</span></span><button type="button" class="icon-btn" data-edit-task="${row.id}" title="Edit">✎</button><button type="button" class="icon-btn danger" data-delete-task="${row.id}" title="Hapus">🗑</button></div>`).join(""):`<div class="empty">Belum ada tugas untuk filter ini.</div>`}</div></div>`;
+ const filtered=data.filter(row=>taskFilter==="All"||normalizeAssignee(row.pic)===taskFilter||(taskFilter==="Both"&&normalizeAssignee(row.pic)==="Both"));
+ const categoryRows=await getCategoryOrder();
+ const existingCategories=[...new Set(filtered.map(row=>row.category||"Umum"))];
+ const savedNames=categoryRows.map(row=>row.name).filter(name=>existingCategories.includes(name));
+ const unknownCategories=existingCategories.filter(name=>!savedNames.includes(name)).sort((a,b)=>a.localeCompare(b,"id",{sensitivity:"base"}));
+ const categoryOrder=[...savedNames,...unknownCategories];
+ const sorted=[...filtered].sort((a,b)=>{
+  if(!a.due_date&&!b.due_date)return 0;
+  if(!a.due_date)return 1;
+  if(!b.due_date)return -1;
+  return a.due_date.localeCompare(b.due_date);
+ });
+ const grouped=sorted.reduce((groups,row)=>{
+  const category=row.category||"Umum";
+  if(!groups[category])groups[category]=[];
+  groups[category].push(row);
+  return groups;
+ },{});
+ const taskList=categoryOrder.length?categoryOrder.map(category=>{
+ const rows=grouped[category]||[];
+  const rowsMarkup=rows.map(row=>{const assignee=normalizeAssignee(row.pic);const assigneeLabel=assignee==="Both"?"Keduanya":assignee;const assigneeClass=assignee==="Jamal"?"jamal":assignee==="Vira"?"vira":"both";return `<div class="task-row ${row.status==="Selesai"?"done":""}"><input type="checkbox" data-task-toggle="${row.id}" ${row.status==="Selesai"?"checked":""}><span class="task-copy"><strong>${escapeHtml(row.name||"-")}</strong>${row.notes?`<p class="task-note">${escapeHtml(row.notes)}</p>`:""}<span><i class="task-assignee ${assigneeClass}">${escapeHtml(assigneeLabel)}</i>${row.due_date?`<i class="task-deadline">Deadline ${new Date(row.due_date+"T00:00:00").toLocaleDateString("id-ID",{day:"2-digit",month:"short",year:"numeric"})}</i>`:""}</span></span><button type="button" class="icon-btn" data-edit-task="${row.id}" title="Edit">✎</button><button type="button" class="icon-btn danger" data-delete-task="${row.id}" title="Hapus">🗑</button></div>`}).join("");
+  return `<section class="task-category-group"><div class="task-category-heading"><h4>${escapeHtml(category)}</h4><span>${rows.length} tugas</span></div>${rowsMarkup}</section>`;
+ }).join(""):`<div class="empty">Belum ada tugas untuk filter ini.</div>`;
+ $("pageContent").innerHTML=`<div class="task-page"><div class="task-header page-header"><div><h3>Checklist</h3><p class="muted small">Kelola langkah persiapan bersama pasangan.</p></div><div class="task-header-actions"><button class="btn soft" id="setCategoryOrder">Atur urutan kategori</button><button class="btn primary" id="addTask">+ Tambah tugas</button></div></div><div class="task-filters">${filters.map(filter=>`<button class="${taskFilter===filter?"active":""}" data-task-filter="${filter}">${filter==="All"?"Semua":filter==="Jamal"?"Jamal":filter==="Vira"?"Vira":"Keduanya"}</button>`).join("")}</div><div class="task-list">${taskList}</div></div>`;
  $("addTask").onclick=()=>openForm("tasks");
+ $("setCategoryOrder").onclick=()=>showCategoryOrder(categoryOrder);
  $("pageContent").querySelectorAll("[data-task-filter]").forEach(button=>button.onclick=()=>{taskFilter=button.dataset.taskFilter;renderTasks(data)});
  $("pageContent").querySelectorAll("[data-task-toggle]").forEach(input=>input.onchange=()=>toggleTask(input.dataset.taskToggle,input.checked));
  $("pageContent").querySelectorAll("[data-edit-task]").forEach(button=>button.onclick=()=>openForm("tasks",data.find(row=>row.id===button.dataset.editTask)));
@@ -151,15 +200,27 @@ async function renderDashboard(){
  const planned=budget.reduce((a,r)=>a+Number(r.planned||0),0),spent=budget.reduce((a,r)=>a+Number(r.actual||0),0),saved=savings.reduce((a,r)=>a+Number(r.amount||0),0),done=tasks.filter(r=>r.status==="Selesai").length;
  const guestCount=guests.reduce((total,r)=>total+guestCountForRow(r),0);
  const pct=tasks.length?Math.round(done/tasks.length*100):0;
+ const upcomingTasks=tasks.filter(task=>task.due_date&&task.status!=="Selesai").sort((a,b)=>a.due_date.localeCompare(b.due_date)).slice(0,5);
+ const upcomingMarkup=upcomingTasks.length?upcomingTasks.map(task=>{
+  const deadline=new Date(task.due_date+"T00:00:00");
+  const today=new Date();today.setHours(0,0,0,0);
+  const diff=Math.ceil((deadline-today)/86400000);
+  const status=diff<0?{label:`${Math.abs(diff)} hari terlambat`,className:"overdue"}:diff===0?{label:"Deadline hari ini",className:"today"}:{label:`${diff} hari lagi`,className:"upcoming"};
+  const assignee=normalizeAssignee(task.pic);
+  const assigneeLabel=assignee==="Both"?"Keduanya":assignee;
+  const assigneeClass=assignee==="Jamal"?"jamal":assignee==="Vira"?"vira":"both";
+  return `<button class="deadline-row" onclick="page='tasks';render()"><span class="deadline-date ${status.className}"><strong>${deadline.toLocaleDateString("id-ID",{day:"2-digit"})}</strong><small>${deadline.toLocaleDateString("id-ID",{month:"short"}).toUpperCase()}</small></span><span class="deadline-info"><strong>${escapeHtml(task.name||"-")}</strong><span>${escapeHtml(task.category||"Umum")}<b class="deadline-status ${status.className}">${status.label}</b></span></span><span class="task-assignee ${assigneeClass}">${escapeHtml(assigneeLabel)}</span></button>`;
+ }).join(""):`<div class="deadline-empty">Tidak ada deadline mendatang.</div>`;
  $("pageContent").innerHTML=`<div class="countdown-heading"><div><p class="eyebrow">COUNTDOWN TO VIRA &amp; JAMAL'S SPECIAL DAYS</p><h3>Menuju hari istimewa Vira &amp; Jamal</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div><button class="btn primary" id="editEventDates">Atur tanggal</button></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-title">Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-title">Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
  <div class="grid stats"><div class="stat"><div class="stat-label">Total anggaran</div><div class="stat-value">${rupiah(planned)}</div><div class="small muted">Rencana biaya</div></div><div class="stat"><div class="stat-label">Pengeluaran</div><div class="stat-value">${rupiah(spent)}</div><div class="small muted">Realisasi biaya</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(saved)}</div><div class="small muted">Akumulasi setoran</div></div><div class="stat"><div class="stat-label">Estimasi tamu</div><div class="stat-value">${guestCount}</div><div class="small muted">Orang</div></div></div>
- <div class="grid two-col"><div class="panel"><div class="section-head"><h3>Progress persiapan</h3><span class="pill">${pct}% selesai</span></div><div class="progress"><span style="width:${pct}%"></span></div><p class="muted small">${done} dari ${tasks.length} tugas telah diselesaikan.</p><button class="btn soft" onclick="page='tasks';render()">Buka checklist</button></div><div class="panel"><div class="section-head"><h3>Ringkasan budget</h3><span class="pill pink">Keuangan</span></div><p class="muted small">Realisasi dibandingkan anggaran.</p><h3>${rupiah(Math.max(planned-spent,0))}</h3><p class="muted small">Sisa anggaran berdasarkan data saat ini.</p><div class="progress"><span style="width:${planned?Math.min(100,spent/planned*100):0}%"></span></div></div></div>
+ <div class="grid two-col"><div class="panel"><div class="section-head"><h3>Progress persiapan</h3><span class="pill">${pct}% selesai</span></div><div class="progress"><span style="width:${pct}%"></span></div><p class="muted small">${done} dari ${tasks.length} tugas telah diselesaikan.</p></div><div class="panel"><div class="section-head"><h3>Ringkasan budget</h3><span class="pill pink">Keuangan</span></div><p class="muted small">Realisasi dibandingkan anggaran.</p><h3>${rupiah(Math.max(planned-spent,0))}</h3><p class="muted small">Sisa anggaran berdasarkan data saat ini.</p><div class="progress"><span style="width:${planned?Math.min(100,spent/planned*100):0}%"></span></div></div></div>
+ <div class="panel upcoming-deadlines"><div class="section-head"><div><h3>Upcoming deadlines</h3><p class="muted small">Deadline checklist yang perlu dipantau.</p></div><button class="btn soft" onclick="page='tasks';render()">Lihat checklist</button></div><div class="deadline-list">${upcomingMarkup}</div></div>
  <div class="panel" style="margin-top:16px"><div class="section-head"><h3>Mulai dari sini</h3></div><div class="grid stats"><button class="btn soft" onclick="page='budget';render()">Atur budget</button><button class="btn soft" onclick="page='vendors';render()">Tambah vendor</button><button class="btn soft" onclick="page='tasks';render()">Buat checklist</button><button class="btn soft" onclick="page='savings';render()">Catat tabungan</button></div></div>`;
  $("editEventDates").onclick=editEventDates;updateCountdowns();countdownTimer=setInterval(updateCountdowns,1000);
 }
 function openForm(key,row=null){
  const def=tables[key];$("modalTitle").textContent=(row?"Edit ":"Tambah ")+def.label;
- $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const selectedValue=name==="side"&&row?guestSideLabel(row[name]):row?.[name];let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>`<option ${selectedValue===v?"selected":""}>${v}</option>`).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
+ $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const selectedValue=name==="side"&&row?guestSideLabel(row[name]):name==="pic"&&row?normalizeAssignee(row[name]):row?.[name];let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>{const optionLabel=name==="pic"&&v==="Both"?"Keduanya":v;return `<option value="${v}" ${selectedValue===v?"selected":""}>${optionLabel}</option>`}).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
  $("modal").classList.remove("hidden");
  if(key==="notes"){
   const fileInput=$("dataForm").elements.image_file;
