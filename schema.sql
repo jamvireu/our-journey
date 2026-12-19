@@ -160,3 +160,5 @@ create policy "members can manage event dates" on public.event_dates
  for all to authenticated
  using (public.is_workspace_member(workspace_id))
  with check (public.is_workspace_member(workspace_id));
+
+notify pgrst, 'reload schema';
