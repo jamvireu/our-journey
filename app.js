@@ -9,6 +9,33 @@ const $=id=>document.getElementById(id);
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const normalizeAssignee=value=>value==="Keduanya"?"Both":value||"Both";
+function buildMapEmbedUrl(location,mapUrl){
+ const link=String(mapUrl||"").trim();
+ if(link){
+  try{
+   if(link.includes("google.com/maps/embed"))return link;
+   const url=new URL(link);
+   let query=url.searchParams.get("q")||url.searchParams.get("query")||url.searchParams.get("destination");
+   if(!query){
+    const coordinateMatch=url.href.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if(coordinateMatch)query=`${coordinateMatch[1]},${coordinateMatch[2]}`;
+   }
+   if(!query){
+    const segments=url.pathname.split("/").filter(Boolean);
+    const placeIndex=segments.findIndex(part=>part==="place");
+    const searchIndex=segments.findIndex(part=>part==="search");
+    const dirIndex=segments.findIndex(part=>part==="dir");
+    const contentIndex=placeIndex>=0?placeIndex+1:searchIndex>=0?searchIndex+1:dirIndex>=0?dirIndex+1:-1;
+    if(contentIndex>=0)query=decodeURIComponent(segments.slice(contentIndex).join(" ").replace(/\+/g," ").trim());
+   }
+   if(query)return `https://www.google.com/maps?q=${encodeURIComponent(query)}&z=15&output=embed`;
+  }catch(_error){}
+  if(link.includes("maps.app.goo.gl"))return "";
+ }
+ const cleanLocation=String(location||"").trim();
+ if(cleanLocation)return `https://www.google.com/maps?q=${encodeURIComponent(cleanLocation)}&z=15&output=embed`;
+ return "";
+}
 const tables={
  budget:{title:"Budget planner",label:"Anggaran",fields:[["name","Nama kebutuhan","text",true],["category","Kategori","text",true],["planned","Anggaran (Rp)","number",true],["actual","Realisasi (Rp)","number",false],["paid","Sudah dibayar","boolean",false],["due_date","Tanggal","date",false],["notes","Catatan","textarea",false]]},
  savings:{title:"Tabungan",label:"Setoran",fields:[["date","Tanggal","date",true],["contributor","Disetor oleh","text",true],["amount","Jumlah (Rp)","number",true],["notes","Catatan","text",false]]},
@@ -61,7 +88,8 @@ async function renderSettings(){
   db.from("wedding_settings").select("*").eq("workspace_id",workspace.id).maybeSingle(),
   db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()
  ]);
- if(settingsError&&settingsError.code!=="PGRST205"){toast(settingsError.message);return}
+ const settingsTableMissing=settingsError&&(settingsError.code==="PGRST205"||settingsError.message?.toLowerCase().includes("could not find the table"));
+ if(settingsError&&!settingsTableMissing){toast(settingsError.message);return}
  if(eventError){toast(eventError.message);return}
  const s=settings||{},e=eventDates||{};
  const weddingDate=e.wedding_date||s.wedding_date||"";
@@ -70,7 +98,7 @@ async function renderSettings(){
  const weddingTime=s.wedding_time||"09:00";
  const mapLocation=s.location||"";
  const mapUrl=s.map_url||"";
- const previewUrl=mapUrl?mapUrl.replace("/place/","/embed/place/"):mapLocation?`https://maps.google.com/maps?q=${encodeURIComponent(mapLocation)}&z=15&output=embed`:"";
+ let previewUrl=buildMapEmbedUrl(mapLocation,mapUrl);
  $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil pernikahan, anggota, dan pembayaran.</p></div>
   <form id="settingsForm" class="settings-card">
    <h4>Profil wedding</h4>
@@ -89,11 +117,21 @@ async function renderSettings(){
    </div>
    <button class="btn primary settings-submit" type="submit">Simpan</button>
    <div class="settings-map-block"><h4>Pratinjau peta lokasi undangan</h4><div class="settings-map">${previewUrl?`<iframe src="${escapeHtml(previewUrl)}" title="Peta lokasi acara" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="settings-map-empty">Tambahkan lokasi atau link Google Maps untuk melihat peta.</div>`}</div></div>
-   <div class="language-card"><h4>Bahasa halaman tamu</h4><p class="muted small">Bahasa kartu undangan, RSVP, dan ucapan tamu yang ditampilkan kepada tamu.</p><div class="language-actions"><label class="language-option ${s.language==="id"||!s.language?"active":""}"><input type="radio" name="language" value="id" ${s.language==="id"||!s.language?"checked":""}><span>Bahasa Indonesia</span></label><label class="language-option ${s.language==="en"?"active":""}"><input type="radio" name="language" value="en" ${s.language==="en"?"checked":""}><span>English</span></label></div></div>
-  </form></div>`;
- $("settingsForm").querySelectorAll('input[name="language"]').forEach(input=>{
-  input.onchange=()=>$("settingsForm").querySelectorAll(".language-option").forEach(option=>option.classList.toggle("active",option.querySelector("input").checked));
- });
+ </form></div>`;
+ const mapContainer=$("settingsForm").querySelector(".settings-map");
+ let mapUpdateTimer=null;
+ const updateSettingsMap=()=>{
+  const location=$("settingsForm").elements.location?.value||"";
+  const mapUrlValue=$("settingsForm").elements.map_url?.value||"";
+  clearTimeout(mapUpdateTimer);
+  mapUpdateTimer=setTimeout(()=>{
+   const url=buildMapEmbedUrl(location,mapUrlValue);
+   mapContainer.innerHTML=url?`<iframe src="${escapeHtml(url)}" title="Peta lokasi acara" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="settings-map-empty">Tambahkan lokasi atau link Google Maps untuk melihat peta.</div>`;
+  },300);
+ };
+ $("settingsForm").elements.location?.addEventListener("input",updateSettingsMap);
+ $("settingsForm").elements.map_url?.addEventListener("input",updateSettingsMap);
+ updateSettingsMap();
  $("settingsForm").onsubmit=async event=>{
   event.preventDefault();
   const values=Object.fromEntries(new FormData(event.currentTarget));
@@ -106,14 +144,16 @@ async function renderSettings(){
   delete values.engagement_date;
   values.wedding_date=weddingDate;
   const result=await db.from("wedding_settings").upsert(values,{onConflict:"workspace_id"});
-  if(result.error)return toast(result.error.message);
+  if(result.error){
+   if(result.error.code==="PGRST205"||result.error.message?.toLowerCase().includes("could not find the table"))return toast("Tabel pengaturan belum tersedia. Jalankan schema.sql terbaru di Supabase.");
+   return toast(result.error.message);
+  }
   {
    const existing=await db.from("event_dates").select("id").eq("workspace_id",workspace.id).maybeSingle();
    const eventPayload={workspace_id:workspace.id,engagement_date:engagementDate,wedding_date:weddingDate};
    const eventResult=existing.data?await db.from("event_dates").update(eventPayload).eq("id",existing.data.id):await db.from("event_dates").insert(eventPayload);
    if(eventResult.error)return toast(eventResult.error.message);
   }
-  localStorage.setItem("weddingLanguage",values.language);
   toast("Pengaturan berhasil disimpan");
   await renderSettings();
  };
