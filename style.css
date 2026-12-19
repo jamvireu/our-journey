@@ -66,6 +66,7 @@ h2{font-size:21px}h3{font-size:20px}p{line-height:1.55}
 .workspace{margin:0 4px 16px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);padding:9px 12px;border-radius:12px;color:var(--muted-fg);font-size:12px;font-weight:500}
 .workspace::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--sage);flex:none}
 nav{display:grid;gap:4px}
+.nav-group{margin:14px 12px 4px;font-size:9px;line-height:1;letter-spacing:.18em;text-transform:uppercase;color:var(--muted-fg);font-weight:600}
 .nav-item{display:flex;align-items:center;gap:12px;border:0;background:transparent;text-align:left;height:40px;padding:0 12px;border-radius:12px;color:var(--fg);font-weight:500;font-size:14px}
 .nav-item svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
 .nav-item:hover{background:rgba(234,226,216,.7)}
@@ -224,6 +225,28 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
 .moodboard-actions{position:absolute;right:7px;top:9px;display:flex}.moodboard-actions button{width:30px;height:30px;border:0;background:transparent;border-radius:8px;color:var(--muted-fg)}
 .boolean-field{display:flex;align-items:center;gap:8px;margin:14px 0;font-size:14px}.boolean-field input{width:16px;height:16px;accent-color:var(--fg)}
 .upload-preview{margin:12px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--muted-bg)}.upload-preview img{display:block;width:100%;max-height:260px;object-fit:cover}
+.seserahan-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.seserahan-filters{display:flex;gap:8px;margin-bottom:16px}
+.seserahan-filters button{height:36px;border:1px solid var(--line);border-radius:18px;background:var(--card);padding:0 16px;color:var(--muted-fg);font-size:13px}
+.seserahan-filters button.active{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.seserahan-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.seserahan-summary .stat{padding:16px}.seserahan-summary .stat-value{font-size:24px;margin:8px 0 0}
+.seserahan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.seserahan-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.seserahan-link{display:block;color:inherit;text-decoration:none}
+.seserahan-link:hover .seserahan-card-body{background:rgba(241,237,229,.45)}
+.seserahan-card-top{height:42px;display:flex;justify-content:space-between;align-items:center;padding:8px 10px 8px 12px;border-bottom:1px solid var(--line)}
+.seserahan-status{font-size:10px;font-weight:600;border-radius:12px;padding:4px 8px;background:#F1EDE5;color:#777366}
+.seserahan-status.planned{background:#EEEAE3;color:#777366}
+.seserahan-status.bought{background:#F2E8D3;color:#8A7048}
+.seserahan-status.ready{background:#E6EEE2;color:#5F6753}
+.seserahan-actions{display:flex;gap:2px}.seserahan-actions button{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--muted-fg);font-size:12px}.seserahan-actions button:hover{background:var(--muted-bg);color:var(--fg)}
+.seserahan-card-body{min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;transition:background .15s}
+.seserahan-icon{width:54px;height:54px;display:grid;place-items:center;border-radius:50%;background:var(--muted-bg);font-size:26px;margin-bottom:12px}
+.seserahan-card-body small{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink)}
+.seserahan-card-body strong{font-family:var(--serif);font-size:17px;font-weight:400;margin-top:6px}
+.seserahan-card-body p{margin:8px 0 0;font-size:12px;color:var(--muted-fg)}
+.seserahan-empty{grid-column:1/-1;padding:60px 20px;text-align:center;border:1px dashed var(--line);border-radius:14px;color:var(--muted-fg);font-family:var(--serif);font-style:italic}
 
 /* kotak "buat/gabung workspace" memakai input bergaya inline dari app.js */
 #workspaceSetup input{height:44px!important;border-radius:12px!important;padding:0 14px!important;background:var(--card);outline:none}
@@ -237,6 +260,7 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .app{grid-template-columns:1fr}
   .sidebar{position:relative;height:auto;padding:14px 12px 10px}
   .side-brand{padding:2px 8px 10px}.workspace,.side-quote,#userEmail{display:none}
+  .nav-group{display:none}
   nav{display:flex;overflow:auto;padding-bottom:6px}.nav-item{white-space:nowrap;padding:0 14px}
   .side-bottom{margin-top:4px}.side-bottom .btn{height:36px;font-size:13px}
   .stats{grid-template-columns:repeat(2,1fr)}.two-col{grid-template-columns:1fr}
@@ -260,4 +284,5 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .deadline-row>.task-assignee{grid-column:2;width:max-content;margin-top:-4px;padding:3px 8px;border-radius:12px;font-size:10px}
   .deadline-info>span{flex-wrap:wrap}
   .settings-grid{grid-template-columns:1fr}.settings-span{grid-column:1}.settings-card{padding:16px}.settings-map{height:240px}
+  .seserahan-header{align-items:flex-start}.seserahan-summary{grid-template-columns:1fr 1fr 1fr;gap:8px}.seserahan-summary .stat{padding:12px}.seserahan-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
