@@ -56,9 +56,71 @@ async function createWorkspace(){const name=prompt("Nama workspace pasangan:","V
 async function joinWorkspace(){const code=$("joinCode").value.trim().toUpperCase();if(!code)return;const {data,error}=await db.rpc("join_workspace_by_code",{invite_code_input:code});if(error)return toast(error.message);await loadWorkspace();render();toast("Berhasil bergabung!")}
 function showInvite(){if(!workspace)return toast("Buat workspace terlebih dahulu.");$("modalTitle").textContent="Undang pasangan";$("dataForm").innerHTML=`<p class="muted">Minta pasangan membuat akun, lalu masukkan kode ini di halaman awal.</p><div class="invite-code">${escapeHtml(workspace.invite_code)}</div><p class="small muted">Kode ini dapat digunakan pasangan untuk bergabung ke workspace yang sama.</p><button type="button" class="btn primary full" id="copyCode">Salin kode undangan</button>`;$("modal").classList.remove("hidden");$("copyCode").onclick=()=>{navigator.clipboard.writeText(workspace.invite_code);toast("Kode disalin")}}
 async function getRows(table){const {data,error}=await db.from(table).select("*").eq("workspace_id",workspace.id).order("created_at",{ascending:false});if(error){toast(error.message);return[]}return data||[]}
+async function renderSettings(){
+ const [{data:settings,error:settingsError},{data:eventDates,error:eventError}]=await Promise.all([
+  db.from("wedding_settings").select("*").eq("workspace_id",workspace.id).maybeSingle(),
+  db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()
+ ]);
+ if(settingsError&&settingsError.code!=="PGRST205"){toast(settingsError.message);return}
+ if(eventError){toast(eventError.message);return}
+ const s=settings||{},e=eventDates||{};
+ const weddingDate=e.wedding_date||s.wedding_date||"";
+ const engagementDate=e.engagement_date||"";
+ const engagementTime=s.engagement_time||"09:00";
+ const weddingTime=s.wedding_time||"09:00";
+ const mapLocation=s.location||"";
+ const mapUrl=s.map_url||"";
+ const previewUrl=mapUrl?mapUrl.replace("/place/","/embed/place/"):mapLocation?`https://maps.google.com/maps?q=${encodeURIComponent(mapLocation)}&z=15&output=embed`:"";
+ $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil pernikahan, anggota, dan pembayaran.</p></div>
+  <form id="settingsForm" class="settings-card">
+   <h4>Profil wedding</h4>
+   <div class="settings-grid">
+    <label class="settings-field">Nama mempelai wanita<input name="bride_name" type="text" value="${escapeHtml(s.bride_name||"Vira Rachma Fadila")}" placeholder="Nama mempelai wanita"></label>
+    <label class="settings-field">Nama mempelai pria<input name="groom_name" type="text" value="${escapeHtml(s.groom_name||"Jamaludin")}" placeholder="Nama mempelai pria"></label>
+    <label class="settings-field">Tanggal tunangan<input name="engagement_date" type="date" value="${escapeHtml(engagementDate)}"></label>
+    <label class="settings-field">Tanggal pernikahan<input name="wedding_date" type="date" value="${escapeHtml(weddingDate)}"></label>
+    <label class="settings-field">Jam tunangan<input name="engagement_time" type="time" value="${escapeHtml(engagementTime)}"></label>
+    <label class="settings-field">Jam pernikahan<input name="wedding_time" type="time" value="${escapeHtml(weddingTime)}"></label>
+    <label class="settings-field settings-span">Lokasi acara (opsional)<input name="location" type="text" value="${escapeHtml(mapLocation)}" placeholder="Kuningan"></label>
+    <label class="settings-field settings-span">Link Google Maps lokasi (opsional)<input name="map_url" type="url" value="${escapeHtml(mapUrl)}" placeholder="https://maps.google.com/..."></label>
+    <label class="settings-field settings-span">Tagar pernikahan (opsional)<input name="hashtag" type="text" value="${escapeHtml(s.hashtag||"#JyaRakaWedding")}" placeholder="#JyaRakaWedding"></label>
+    <label class="settings-field settings-span">Zona waktu acara<select name="time_zone"><option value="WIB" ${s.time_zone==="WIB"||!s.time_zone?"selected":""}>WIB - Jawa, Sumatra, Kalimantan Barat &amp; Tengah</option><option value="WITA" ${s.time_zone==="WITA"?"selected":""}>WITA - Sulawesi, Bali, Nusa Tenggara, Kalimantan Selatan &amp; Timur</option><option value="WIT" ${s.time_zone==="WIT"?"selected":""}>WIT - Maluku &amp; Papua</option></select></label>
+    <label class="settings-field settings-span">Perkiraan jumlah tamu (opsional)<input name="guest_estimate" type="number" min="0" value="${escapeHtml(s.guest_estimate||"")}" placeholder="0"></label>
+   </div>
+   <button class="btn primary settings-submit" type="submit">Simpan</button>
+   <div class="settings-map-block"><h4>Pratinjau peta lokasi undangan</h4><div class="settings-map">${previewUrl?`<iframe src="${escapeHtml(previewUrl)}" title="Peta lokasi acara" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="settings-map-empty">Tambahkan lokasi atau link Google Maps untuk melihat peta.</div>`}</div></div>
+   <div class="language-card"><h4>Bahasa halaman tamu</h4><p class="muted small">Bahasa kartu undangan, RSVP, dan ucapan tamu yang ditampilkan kepada tamu.</p><div class="language-actions"><label class="language-option ${s.language==="id"||!s.language?"active":""}"><input type="radio" name="language" value="id" ${s.language==="id"||!s.language?"checked":""}><span>Bahasa Indonesia</span></label><label class="language-option ${s.language==="en"?"active":""}"><input type="radio" name="language" value="en" ${s.language==="en"?"checked":""}><span>English</span></label></div></div>
+  </form></div>`;
+ $("settingsForm").querySelectorAll('input[name="language"]').forEach(input=>{
+  input.onchange=()=>$("settingsForm").querySelectorAll(".language-option").forEach(option=>option.classList.toggle("active",option.querySelector("input").checked));
+ });
+ $("settingsForm").onsubmit=async event=>{
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(event.currentTarget));
+  values.guest_estimate=values.guest_estimate?Number(values.guest_estimate):null;
+  values.engagement_date=values.engagement_date||null;
+  values.wedding_date=values.wedding_date||null;
+  values.workspace_id=workspace.id;
+  const engagementDate=values.engagement_date;
+  const weddingDate=values.wedding_date;
+  delete values.engagement_date;
+  values.wedding_date=weddingDate;
+  const result=await db.from("wedding_settings").upsert(values,{onConflict:"workspace_id"});
+  if(result.error)return toast(result.error.message);
+  {
+   const existing=await db.from("event_dates").select("id").eq("workspace_id",workspace.id).maybeSingle();
+   const eventPayload={workspace_id:workspace.id,engagement_date:engagementDate,wedding_date:weddingDate};
+   const eventResult=existing.data?await db.from("event_dates").update(eventPayload).eq("id",existing.data.id):await db.from("event_dates").insert(eventPayload);
+   if(eventResult.error)return toast(eventResult.error.message);
+  }
+  localStorage.setItem("weddingLanguage",values.language);
+  toast("Pengaturan berhasil disimpan");
+  await renderSettings();
+ };
+}
 async function render(){
  if(!workspace)return;
- $("pageTitle").textContent=page==="dashboard"?"Dashboard":tables[page]?.title;
+ $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":tables[page]?.title;
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  const content=$("pageContent");
  if(page==="dashboard"){await renderDashboard();return}
@@ -66,6 +128,7 @@ async function render(){
  if(page==="budget"){renderBudget(rows[page]);return}
  if(page==="tasks"){await renderTasks(rows[page]);return}
  if(page==="notes"){renderNotes(rows[page]);return}
+ if(page==="settings"){await renderSettings();return}
  const guestSummary=page==="guests"?renderGuestSummary(rows[page]):"";
  content.innerHTML=`<div class="panel"><div class="toolbar"><div><h3>${def.title}</h3><p class="muted small">Data tersimpan dan dibagikan dengan pasangan.</p></div><button class="btn primary" id="addRow">Tambah ${def.label}</button></div>${guestSummary}${renderTable(page,rows[page])}</div>`;
  $("addRow").onclick=()=>openForm(page);
@@ -180,18 +243,6 @@ function updateCountdowns(){
   days.textContent=d;detail.textContent=`${d} hari · ${h} jam · ${m} menit · ${s} detik`;
  });
 }
-async function editEventDates(){
- const {data,error}=await db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle();
- if(error)return toast(error.message);
- const d=data||{};
- $("modalTitle").textContent="Atur tanggal istimewa";
- $("dataForm").innerHTML=`<p class="muted small">Tanggal ini akan terlihat oleh kamu dan pasangan.</p><label class="field">Tanggal tunangan<input name="engagement_date" type="date" value="${d.engagement_date||""}"></label><label class="field">Tanggal pernikahan<input name="wedding_date" type="date" value="${d.wedding_date||""}"></label><button class="btn primary full" type="submit">Simpan tanggal</button>`;
- $("modal").classList.remove("hidden");
- $("dataForm").onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(e.target));const payload={workspace_id:workspace.id,engagement_date:values.engagement_date||null,wedding_date:values.wedding_date||null};
-  const result=d.id?await db.from("event_dates").update(payload).eq("id",d.id):await db.from("event_dates").insert(payload);
-  if(result.error)return toast(result.error.message);$("modal").classList.add("hidden");toast("Tanggal berhasil disimpan");render();
- };
-}
 async function renderDashboard(){
  if(countdownTimer)clearInterval(countdownTimer);
  const [budget,savings,vendors,tasks,guests,eventResult]=await Promise.all([...["budget","savings","vendors","tasks","guests"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()]);
@@ -211,12 +262,12 @@ async function renderDashboard(){
   const assigneeClass=assignee==="Jamal"?"jamal":assignee==="Vira"?"vira":"both";
   return `<button class="deadline-row" onclick="page='tasks';render()"><span class="deadline-date ${status.className}"><strong>${deadline.toLocaleDateString("id-ID",{day:"2-digit"})}</strong><small>${deadline.toLocaleDateString("id-ID",{month:"short"}).toUpperCase()}</small></span><span class="deadline-info"><strong>${escapeHtml(task.name||"-")}</strong><span>${escapeHtml(task.category||"Umum")}<b class="deadline-status ${status.className}">${status.label}</b></span></span><span class="task-assignee ${assigneeClass}">${escapeHtml(assigneeLabel)}</span></button>`;
  }).join(""):`<div class="deadline-empty">Tidak ada deadline mendatang.</div>`;
- $("pageContent").innerHTML=`<div class="countdown-heading"><div><p class="eyebrow">COUNTDOWN TO VIRA &amp; JAMAL'S SPECIAL DAYS</p><h3>Menuju hari istimewa Vira &amp; Jamal</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div><button class="btn primary" id="editEventDates">Atur tanggal</button></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-title">Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-title">Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
+ $("pageContent").innerHTML=`<div class="countdown-heading"><div><p class="eyebrow">COUNTDOWN TO VIRA &amp; JAMAL'S SPECIAL DAYS</p><h3>Menuju hari istimewa Vira &amp; Jamal</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-title">Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-title">Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
  <div class="grid stats"><div class="stat"><div class="stat-label">Total anggaran</div><div class="stat-value">${rupiah(planned)}</div><div class="small muted">Rencana biaya</div></div><div class="stat"><div class="stat-label">Pengeluaran</div><div class="stat-value">${rupiah(spent)}</div><div class="small muted">Realisasi biaya</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(saved)}</div><div class="small muted">Akumulasi setoran</div></div><div class="stat"><div class="stat-label">Estimasi tamu</div><div class="stat-value">${guestCount}</div><div class="small muted">Orang</div></div></div>
  <div class="grid two-col"><div class="panel"><div class="section-head"><h3>Progress persiapan</h3><span class="pill">${pct}% selesai</span></div><div class="progress"><span style="width:${pct}%"></span></div><p class="muted small">${done} dari ${tasks.length} tugas telah diselesaikan.</p></div><div class="panel"><div class="section-head"><h3>Ringkasan budget</h3><span class="pill pink">Keuangan</span></div><p class="muted small">Realisasi dibandingkan anggaran.</p><h3>${rupiah(Math.max(planned-spent,0))}</h3><p class="muted small">Sisa anggaran berdasarkan data saat ini.</p><div class="progress"><span style="width:${planned?Math.min(100,spent/planned*100):0}%"></span></div></div></div>
  <div class="panel upcoming-deadlines"><div class="section-head"><div><h3>Upcoming deadlines</h3><p class="muted small">Deadline checklist yang perlu dipantau.</p></div><button class="btn soft" onclick="page='tasks';render()">Lihat checklist</button></div><div class="deadline-list">${upcomingMarkup}</div></div>
  <div class="panel" style="margin-top:16px"><div class="section-head"><h3>Mulai dari sini</h3></div><div class="grid stats"><button class="btn soft" onclick="page='budget';render()">Atur budget</button><button class="btn soft" onclick="page='vendors';render()">Tambah vendor</button><button class="btn soft" onclick="page='tasks';render()">Buat checklist</button><button class="btn soft" onclick="page='savings';render()">Catat tabungan</button></div></div>`;
- $("editEventDates").onclick=editEventDates;updateCountdowns();countdownTimer=setInterval(updateCountdowns,1000);
+ updateCountdowns();countdownTimer=setInterval(updateCountdowns,1000);
 }
 function openForm(key,row=null){
  const def=tables[key];$("modalTitle").textContent=(row?"Edit ":"Tambah ")+def.label;
