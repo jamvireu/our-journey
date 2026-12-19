@@ -381,3 +381,28 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .toast{left:12px;right:12px;bottom:12px;text-align:center}
   footer{padding:24px 12px 18px}
 }
+
+/* Mobile/tablet sizing guard: prevent large hero and cards from overflowing. */
+@media(max-width:900px){
+  .app,.main{width:100%;max-width:100%;min-width:0}
+  .sidebar{width:100%;max-width:100%}
+  .sidebar nav{width:100%;max-width:100%;overflow-x:auto}
+  #pageContent{width:100%;max-width:100%;min-width:0}
+  .countdown-grid{grid-template-columns:1fr}
+  .countdown-heading,.countdown-card,.stats,.two-col,.panel,.upcoming-deadlines{width:100%;max-width:100%;min-width:0}
+  .countdown-heading{box-sizing:border-box}
+  .countdown-card{box-sizing:border-box}
+  .countdown-heading h3{overflow-wrap:anywhere}
+  .countdown-detail{overflow-wrap:anywhere}
+  .table-wrap{width:100%;max-width:100%}
+  table{min-width:680px}
+}
+
+@media(max-width:480px){
+  .sidebar nav{height:auto;flex-wrap:nowrap}
+  .nav-item{min-height:48px}
+  .countdown-heading{margin-left:0;margin-right:0}
+  .countdown-grid{width:100%;gap:12px}
+  .countdown-card{width:100%;margin:0}
+  .countdown-heading h3{max-width:100%}
+}
