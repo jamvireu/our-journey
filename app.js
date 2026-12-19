@@ -43,7 +43,8 @@ const tables={
  tasks:{title:"Checklist",label:"Tugas",fields:[["name","Nama tugas","text",true],["category","Tahap/kategori","text",false],["due_date","Deadline","date",false],["pic","Ditugaskan kepada","select:Jamal,Vira,Both",false],["status","Status","select:Belum mulai,Proses,Selesai",false],["notes","Catatan","textarea",false]]},
  guests:{title:"Daftar tamu",label:"Tamu",fields:[["name","Nama tamu","text",true],["side","Keluarga","select:Keluarga Jamal,Keluarga Vira,Teman,Lainnya",false],["count","Jumlah orang","number",false],["rsvp","Konfirmasi","select:Belum dikonfirmasi,Hadir,Tidak hadir",false],["notes","Catatan","text",false]]},
  timeline:{title:"Timeline acara",label:"Agenda",fields:[["date","Tanggal","date",true],["time","Jam","time",false],["name","Agenda","text",true],["location","Lokasi","text",false],["pic","PIC","text",false],["notes","Catatan","textarea",false]]},
- notes:{title:"Catatan & inspirasi",label:"Referensi",fields:[["name","Judul","text",true],["category","Kategori","text",false],["image_url","Link gambar","url",false],["image_file","Unggah gambar","file",false],["url","Link sosial/media","url",false],["notes","Isi catatan","textarea",false]]}
+ notes:{title:"Catatan & inspirasi",label:"Referensi",fields:[["name","Judul","text",true],["category","Kategori","text",false],["image_url","Link gambar","url",false],["image_file","Unggah gambar","file",false],["url","Link sosial/media","url",false],["notes","Isi catatan","textarea",false]]},
+ seserahan:{title:"Seserahan",label:"Seserahan",fields:[["name","Nama item","text",true],["occasion","Antaran","select:Tunangan,Pernikahan",true],["category","Kategori","text",false],["quantity","Jumlah","number",false],["store_url","Link toko","url",false],["status","Status","select:Belum dibeli,Dibeli,Siap",false],["notes","Catatan","textarea",false]]}
 };
 async function init(){
  $("configNotice").classList.toggle("hidden",configured);
@@ -89,9 +90,11 @@ async function renderSettings(){
   db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()
  ]);
  const settingsTableMissing=settingsError&&(settingsError.code==="PGRST205"||settingsError.message?.toLowerCase().includes("could not find the table"));
- if(settingsError&&!settingsTableMissing){toast(settingsError.message);return}
- if(eventError){toast(eventError.message);return}
- const s=settings||{},e=eventDates||{};
+ if(settingsError&&!settingsTableMissing){/* keep page usable */ }
+ if(eventError&&eventError.code!=="PGRST205"&&!eventError.message?.toLowerCase().includes("could not find")){toast(eventError.message)}
+ let localSettings={};
+ try{localSettings=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}")}catch(_error){localSettings={}}
+ const s={...localSettings,...(settings||{})},e=eventDates||{};
  const weddingDate=e.wedding_date||s.wedding_date||"";
  const engagementDate=e.engagement_date||"";
  const engagementTime=s.engagement_time||"09:00";
@@ -99,7 +102,7 @@ async function renderSettings(){
  const mapLocation=s.location||"";
  const mapUrl=s.map_url||"";
  let previewUrl=buildMapEmbedUrl(mapLocation,mapUrl);
- $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil pernikahan, anggota, dan pembayaran.</p></div>
+ $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil, anggota, dan pembayaran.</p></div>
   <form id="settingsForm" class="settings-card">
    <h4>Profil wedding</h4>
    <div class="settings-grid">
@@ -143,10 +146,15 @@ async function renderSettings(){
   const weddingDate=values.wedding_date;
   delete values.engagement_date;
   values.wedding_date=weddingDate;
+  localStorage.setItem(`weddingSettings:${workspace.id}`,JSON.stringify(values));
   const result=await db.from("wedding_settings").upsert(values,{onConflict:"workspace_id"});
   if(result.error){
-   if(result.error.code==="PGRST205"||result.error.message?.toLowerCase().includes("could not find the table"))return toast("Tabel pengaturan belum tersedia. Jalankan schema.sql terbaru di Supabase.");
-   return toast(result.error.message);
+   if(result.error.code==="PGRST205"||result.error.message?.toLowerCase().includes("could not find")){
+    toast("Pengaturan disimpan di perangkat.");
+   }else{
+    toast(result.error.message);
+    return;
+   }
   }
   {
    const existing=await db.from("event_dates").select("id").eq("workspace_id",workspace.id).maybeSingle();
@@ -160,7 +168,7 @@ async function renderSettings(){
 }
 async function render(){
  if(!workspace)return;
- $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":tables[page]?.title;
+ $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":page==="seserahan"?"Seserahan":tables[page]?.title;
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  const content=$("pageContent");
  if(page==="dashboard"){await renderDashboard();return}
@@ -168,6 +176,7 @@ async function render(){
  if(page==="budget"){renderBudget(rows[page]);return}
  if(page==="tasks"){await renderTasks(rows[page]);return}
  if(page==="notes"){renderNotes(rows[page]);return}
+ if(page==="seserahan"){renderSeserahan(rows[page]);return}
  if(page==="settings"){await renderSettings();return}
  const guestSummary=page==="guests"?renderGuestSummary(rows[page]):"";
  content.innerHTML=`<div class="panel"><div class="toolbar"><div><h3>${def.title}</h3><p class="muted small">Data tersimpan dan dibagikan dengan pasangan.</p></div><button class="btn primary" id="addRow">Tambah ${def.label}</button></div>${guestSummary}${renderTable(page,rows[page])}</div>`;
@@ -187,6 +196,7 @@ function renderBudget(data){
  $("pageContent").querySelectorAll("[data-paid]").forEach(input=>input.onchange=async()=>{const {error}=await db.from("budget").update({paid:input.checked}).eq("id",input.dataset.paid);if(error)return toast(error.message);toast(input.checked?"Ditandai sudah dibayar":"Status pembayaran diperbarui")});
 }
 let taskFilter="All";
+let seserahanFilter="Tunangan";
 async function getCategoryOrder(){
  const {data,error}=await db.from("task_category_order").select("name,sort_order").eq("workspace_id",workspace.id).order("sort_order",{ascending:true});
  if(error){toast(error.message);return[]}
@@ -243,6 +253,23 @@ async function renderTasks(data){
  $("pageContent").querySelectorAll("[data-task-toggle]").forEach(input=>input.onchange=()=>toggleTask(input.dataset.taskToggle,input.checked));
  $("pageContent").querySelectorAll("[data-edit-task]").forEach(button=>button.onclick=()=>openForm("tasks",data.find(row=>row.id===button.dataset.editTask)));
  $("pageContent").querySelectorAll("[data-delete-task]").forEach(button=>button.onclick=()=>deleteRow("tasks",button.dataset.deleteTask));
+}
+function renderSeserahan(data){
+ const filtered=data.filter(row=>row.occasion===seserahanFilter);
+ const ready=filtered.filter(row=>row.status==="Siap").length;
+ const bought=filtered.filter(row=>row.status==="Dibeli"||row.status==="Siap").length;
+ const cardMarkup=filtered.length?filtered.map(row=>{
+  const quantity=row.quantity?Number(row.quantity):1;
+  const statusClass=row.status==="Siap"?"ready":row.status==="Dibeli"?"bought":"planned";
+   const cardTop=`<div class="seserahan-card-top"><span class="seserahan-status ${statusClass}">${escapeHtml(row.status||"Belum dibeli")}</span><span class="seserahan-actions"><button type="button" data-edit-seserahan="${row.id}" title="Edit">✎</button><button type="button" data-delete-seserahan="${row.id}" title="Hapus">🗑</button></span></div>`;
+   const cardBody=`<div class="seserahan-card-body"><div class="seserahan-icon">🎁</div><small>${escapeHtml(row.category||"Seserahan")}</small><strong>${escapeHtml(row.name||"Nama item")}</strong><p>${quantity} item${row.notes?` · ${escapeHtml(row.notes)}`:""}</p></div>`;
+   return `<article class="seserahan-card">${cardTop}${row.store_url?`<a class="seserahan-link" href="${escapeHtml(row.store_url)}" target="_blank" rel="noopener noreferrer">${cardBody}</a>`:`<div>${cardBody}</div>`}</article>`;
+ }).join(""):`<div class="seserahan-empty">Belum ada seserahan ${seserahanFilter.toLowerCase()}.</div>`;
+ $("pageContent").innerHTML=`<div class="seserahan-page"><div class="seserahan-header page-header"><div><h3>Seserahan</h3><p class="muted small">Daftar antaran untuk hari tunangan dan pernikahan.</p></div><button class="btn primary" id="addSeserahan">+ Tambah item</button></div><div class="seserahan-filters"><button class="${seserahanFilter==="Tunangan"?"active":""}" data-seserahan-filter="Tunangan">Tunangan</button><button class="${seserahanFilter==="Pernikahan"?"active":""}" data-seserahan-filter="Pernikahan">Pernikahan</button></div><div class="seserahan-summary"><div class="stat"><div class="stat-label">Total item</div><div class="stat-value">${filtered.length}</div></div><div class="stat"><div class="stat-label">Sudah dibeli</div><div class="stat-value">${bought}</div></div><div class="stat"><div class="stat-label">Siap diberikan</div><div class="stat-value">${ready}</div></div></div><div class="seserahan-grid">${cardMarkup}</div></div>`;
+ $("addSeserahan").onclick=()=>openForm("seserahan",null,{occasion:seserahanFilter});
+ $("pageContent").querySelectorAll("[data-seserahan-filter]").forEach(button=>button.onclick=()=>{seserahanFilter=button.dataset.seserahanFilter;renderSeserahan(data)});
+ $("pageContent").querySelectorAll("[data-edit-seserahan]").forEach(button=>button.onclick=()=>openForm("seserahan",data.find(row=>row.id===button.dataset.editSeserahan)));
+ $("pageContent").querySelectorAll("[data-delete-seserahan]").forEach(button=>button.onclick=()=>deleteRow("seserahan",button.dataset.deleteSeserahan));
 }
 function renderNotes(data){
  $("pageContent").innerHTML=`<div class="moodboard-page"><div class="moodboard-header page-header"><div><h3>Catatan & inspirasi</h3><p class="muted small">Simpan warna, referensi, dan ide yang kalian sukai.</p></div><button class="btn primary" id="addNote">+ Tambah referensi</button></div><div class="moodboard-grid">${data.length?data.map(row=>{const image=escapeHtml(row.image_url||"");const link=escapeHtml(row.url||"");const imageMarkup=image?`<img src="${image}" alt="${escapeHtml(row.name||"Referensi")}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'moodboard-placeholder'}))">`:`<div class="moodboard-placeholder"></div>`;const media=link?`<a class="moodboard-image" href="${link}" target="_blank" rel="noopener noreferrer">${imageMarkup}</a>`:`<div class="moodboard-image">${imageMarkup}</div>`;return `<article class="moodboard-card">${media}<div class="moodboard-copy"><small>${escapeHtml(row.category||"Inspirasi")}</small><strong>${escapeHtml(row.name||"Tanpa judul")}</strong>${row.notes?`<p>${escapeHtml(row.notes)}</p>`:""}<span class="moodboard-actions"><button type="button" data-edit-note="${row.id}" title="Edit">✎</button><button type="button" data-delete-note="${row.id}" title="Hapus">🗑</button></span></div></article>`}).join(""):`<div class="empty">Belum ada referensi.</div>`}</div></div>`;
@@ -309,15 +336,15 @@ async function renderDashboard(){
  <div class="panel" style="margin-top:16px"><div class="section-head"><h3>Mulai dari sini</h3></div><div class="grid stats"><button class="btn soft" onclick="page='budget';render()">Atur budget</button><button class="btn soft" onclick="page='vendors';render()">Tambah vendor</button><button class="btn soft" onclick="page='tasks';render()">Buat checklist</button><button class="btn soft" onclick="page='savings';render()">Catat tabungan</button></div></div>`;
  updateCountdowns();countdownTimer=setInterval(updateCountdowns,1000);
 }
-function openForm(key,row=null){
+function openForm(key,row=null,initialValues=null){
  const def=tables[key];$("modalTitle").textContent=(row?"Edit ":"Tambah ")+def.label;
- $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const selectedValue=name==="side"&&row?guestSideLabel(row[name]):name==="pic"&&row?normalizeAssignee(row[name]):row?.[name];let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>{const optionLabel=name==="pic"&&v==="Both"?"Keduanya":v;return `<option value="${v}" ${selectedValue===v?"selected":""}>${optionLabel}</option>`}).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
+ $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const currentValue=row?.[name]??initialValues?.[name];const selectedValue=name==="side"&&row?guestSideLabel(row[name]):name==="pic"&&row?normalizeAssignee(row[name]):currentValue;let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>{const optionLabel=name==="pic"&&v==="Both"?"Keduanya":v;return `<option value="${v}" ${selectedValue===v?"selected":""}>${optionLabel}</option>`}).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
  $("modal").classList.remove("hidden");
  if(key==="notes"){
   const fileInput=$("dataForm").elements.image_file;
   fileInput.onchange=()=>{const file=fileInput.files[0];if(!file)return;const preview=$("dataForm").querySelector(".upload-preview")||document.createElement("div");preview.className="upload-preview";preview.innerHTML=`<img alt="Pratinjau gambar">`;if(!preview.parentNode)$("dataForm").insertBefore(preview,$("dataForm").querySelector("button"));preview.querySelector("img").src=URL.createObjectURL(file)};
  }
- $("dataForm").onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target));def.fields.filter(([, ,type])=>type==="boolean").forEach(([name])=>obj[name]=$("dataForm").elements[name].checked);delete obj.image_file;for(const k of Object.keys(obj))if(["planned","actual","amount","price","dp","paid","count"].includes(k)&&typeof obj[k]!=="boolean")obj[k]=Number(obj[k]||0);obj.workspace_id=workspace.id;
+ $("dataForm").onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target));def.fields.filter(([, ,type])=>type==="boolean").forEach(([name])=>obj[name]=$("dataForm").elements[name].checked);delete obj.image_file; for(const k of Object.keys(obj))if(["planned","actual","amount","price","dp","paid","count","quantity"].includes(k)&&typeof obj[k]!=="boolean")obj[k]=Number(obj[k]||0);obj.workspace_id=workspace.id;
  if(key==="notes"){
   const file=$("dataForm").elements.image_file?.files[0];
   if(file){
