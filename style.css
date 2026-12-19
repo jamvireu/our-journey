@@ -191,8 +191,6 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
 .settings-submit{width:100%;margin-top:12px;height:40px}
 .settings-map-block{margin-top:18px}.settings-map{height:300px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--muted-bg)}
 .settings-map iframe{width:100%;height:100%;border:0}.settings-map-empty{height:100%;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted-fg);font-size:13px}
-.language-card{margin-top:18px;padding:16px;border:1px solid var(--line);border-radius:10px}.language-card p{margin:-6px 0 12px}
-.language-actions{display:flex;gap:8px}.language-option{display:flex;align-items:center;gap:6px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:12px;cursor:pointer}.language-option.active{background:var(--muted-bg)}.language-option input{accent-color:var(--fg)}
 .task-note{margin:-2px 0 0;font-size:12px;line-height:1.45;color:var(--muted-fg)}
 .task-assignee{padding:3px 8px;border-radius:12px;font-size:11px;font-style:normal;white-space:nowrap}
 .task-assignee.jamal{background:#E8EEE3;color:#5F6753}
@@ -261,5 +259,5 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .deadline-row{grid-template-columns:48px minmax(0,1fr);gap:10px}
   .deadline-row>.task-assignee{grid-column:2;width:max-content;margin-top:-4px;padding:3px 8px;border-radius:12px;font-size:10px}
   .deadline-info>span{flex-wrap:wrap}
-  .settings-grid{grid-template-columns:1fr}.settings-span{grid-column:1}.settings-card{padding:16px}.settings-map{height:240px}.language-actions{flex-wrap:wrap}
+  .settings-grid{grid-template-columns:1fr}.settings-span{grid-column:1}.settings-card{padding:16px}.settings-map{height:240px}
 }
