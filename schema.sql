@@ -33,7 +33,7 @@ grant execute on function public.join_workspace_by_code(text) to authenticated;
 
 create table if not exists public.budget (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces(id) on delete cascade,
- name text not null, category text, planned numeric default 0, actual numeric default 0, due_date date, notes text,
+ name text not null, category text, planned numeric default 0, actual numeric default 0, paid boolean default false, due_date date, notes text,
  created_at timestamptz default now()
 );
 create table if not exists public.savings (
@@ -62,23 +62,59 @@ create table if not exists public.timeline (
 );
 create table if not exists public.notes (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces(id) on delete cascade,
- name text not null, category text, url text, notes text,
+ name text not null, category text, url text, image_url text, notes text,
  created_at timestamptz default now()
 );
+
+alter table public.budget add column if not exists paid boolean default false;
+alter table public.notes add column if not exists image_url text;
+
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('wedding-assets','wedding-assets',true,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict (id) do update set
+ public=excluded.public,
+ file_size_limit=excluded.file_size_limit,
+ allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "wedding assets public read" on storage.objects;
+create policy "wedding assets public read" on storage.objects
+ for select using (bucket_id='wedding-assets');
+
+drop policy if exists "members can upload wedding assets" on storage.objects;
+create policy "members can upload wedding assets" on storage.objects
+ for insert to authenticated
+ with check (bucket_id='wedding-assets');
+
+drop policy if exists "members can update wedding assets" on storage.objects;
+create policy "members can update wedding assets" on storage.objects
+ for update to authenticated
+ using (bucket_id='wedding-assets')
+ with check (bucket_id='wedding-assets');
+
+drop policy if exists "members can delete wedding assets" on storage.objects;
+create policy "members can delete wedding assets" on storage.objects
+ for delete to authenticated
+ using (bucket_id='wedding-assets');
 
 alter table workspaces enable row level security;
 alter table workspace_members enable row level security;
 do $$ declare t text; begin
  foreach t in array array['budget','savings','vendors','tasks','guests','timeline','notes'] loop
   execute format('alter table public.%I enable row level security',t);
+  execute format('drop policy if exists "members can manage own workspace data" on public.%I',t);
   execute format('create policy "members can manage own workspace data" on public.%I for all to authenticated using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id))',t);
  end loop;
 end $$;
 
+drop policy if exists "members can view workspace" on public.workspaces;
 create policy "members can view workspace" on public.workspaces for select to authenticated using (public.is_workspace_member(id) or owner_id=auth.uid());
+drop policy if exists "authenticated users can create workspace" on public.workspaces;
 create policy "authenticated users can create workspace" on public.workspaces for insert to authenticated with check (owner_id=auth.uid());
+drop policy if exists "owner can update workspace" on public.workspaces;
 create policy "owner can update workspace" on public.workspaces for update to authenticated using (owner_id=auth.uid()) with check (owner_id=auth.uid());
+drop policy if exists "members can view memberships" on public.workspace_members;
 create policy "members can view memberships" on public.workspace_members for select to authenticated using (public.is_workspace_member(workspace_id) or user_id=auth.uid());
+drop policy if exists "users can join as themselves" on public.workspace_members;
 create policy "users can join as themselves" on public.workspace_members for insert to authenticated with check (user_id=auth.uid());
 
 
