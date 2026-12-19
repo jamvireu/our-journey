@@ -317,26 +317,36 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .seserahan-header{align-items:flex-start}.seserahan-summary{grid-template-columns:1fr 1fr 1fr;gap:8px}.seserahan-summary .stat{padding:12px}.seserahan-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
 @media(max-width:480px){
-  .sidebar{padding:10px 8px 8px}
+  body{font-size:16px}
+  .sidebar{padding:12px 10px 10px}
   .side-brand{display:none}
   nav{gap:6px}
-  .nav-item{height:42px;padding:0 12px;font-size:13px}
-  .nav-item svg{width:18px;height:18px}
-  .topbar{min-height:56px;height:auto;padding:10px 12px}
-  .topbar h2{font-size:18px}
-  .top-actions .btn{height:36px;padding:0 11px}
-  #pageContent{padding:16px 12px 8px}
-  .countdown-heading{padding:20px 16px}
-  .countdown-heading h3{font-size:25px}
-  .countdown-heading .muted{font-size:12px}
-  .countdown-card{padding:20px}
-  .countdown-days{font-size:46px}
-  .stats{grid-template-columns:1fr 1fr}
-  .stat{padding:14px}
-  .stat-value{font-size:20px;overflow-wrap:anywhere}
+  .nav-item{height:48px;padding:0 14px;font-size:15px}
+  .nav-item svg{width:20px;height:20px}
+  .topbar{min-height:64px;height:auto;padding:12px}
+  .topbar h2{font-size:20px}
+  .top-actions .btn{height:42px;padding:0 14px;font-size:14px}
+  #pageContent{padding:20px 12px 10px}
+  .btn{height:48px;font-size:15px}
+  .panel{padding:18px}
+  .countdown-heading{padding:22px 16px}
+  .countdown-heading h3{font-size:28px}
+  .countdown-heading .muted{font-size:14px}
+  .countdown-card{padding:22px}
+  .countdown-title{font-size:21px}
+  .countdown-days{font-size:52px}
+  .countdown-detail,.countdown-date{font-size:15px}
+  .stats{grid-template-columns:1fr}
+  .stat{padding:18px}
+  .stat-label{font-size:12px}
+  .stat-value{font-size:26px;overflow-wrap:anywhere}
+  .stat .small{font-size:14px}
   .two-col{gap:12px}
   .section-head{align-items:flex-start}
-  .toolbar h3,.page-header h3{font-size:24px}
+  .section-head h3,.panel h3{font-size:21px}
+  .toolbar h3,.page-header h3{font-size:27px}
+  .muted.small{font-size:13px}
+  .pill{font-size:13px}
   .budget-summary{grid-template-columns:1fr}
   .budget-row{grid-template-columns:minmax(0,1fr) 34px 34px;gap:8px;padding:14px 12px}
   .budget-row .budget-amount{grid-column:1/-1}
@@ -346,12 +356,12 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .task-filters{overflow-x:auto;padding-bottom:4px}
   .task-filters button{flex:none}
   .task-row{grid-template-columns:22px minmax(0,1fr) 34px 34px;padding:12px 10px}
-  .task-copy strong{font-size:13px}
+  .task-copy strong{font-size:15px}
   .task-copy>span{gap:4px}
-  .task-copy i{font-size:10px}
+  .task-copy i{font-size:12px}
   .deadline-row{grid-template-columns:44px minmax(0,1fr);padding:12px 0}
   .deadline-date{width:44px;height:44px}
-  .deadline-info>strong{font-size:13px}
+  .deadline-info>strong{font-size:15px}
   .moodboard-grid{columns:1}
   .seserahan-summary{grid-template-columns:1fr}
   .seserahan-summary .stat{display:flex;justify-content:space-between;align-items:center}
@@ -359,11 +369,15 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .seserahan-grid{grid-template-columns:1fr}
   .seserahan-header{flex-direction:column}
   .seserahan-header .btn{width:100%}
-  .settings-card{padding:14px}
+  .seserahan-card-body strong{font-size:19px}
+  .seserahan-card-body p{font-size:14px}
+  .seserahan-status{font-size:12px}
+  .settings-card{padding:16px}
   .settings-map{height:220px}
   .modal{padding:8px}
   .modal-card{max-height:94vh;border-radius:16px;padding:20px 16px}
-  .field input,.field select,.field textarea{font-size:16px}
+  .field,.settings-field{font-size:15px}
+  .field input,.field select,.field textarea,.settings-field input,.settings-field select{height:48px;font-size:16px}
   .toast{left:12px;right:12px;bottom:12px;text-align:center}
   footer{padding:24px 12px 18px}
 }
