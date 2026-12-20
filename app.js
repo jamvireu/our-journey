@@ -9,6 +9,7 @@ const $=id=>document.getElementById(id);
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const normalizeAssignee=value=>value==="Keduanya"?"Both":value||"Both";
+const generateShortCode=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),value=>value.toString(36)).join("").replace(/[^a-zA-Z0-9]/g,"").slice(0,6).toUpperCase();
 function buildMapEmbedUrl(location,mapUrl){
  const link=String(mapUrl||"").trim();
  if(link){
@@ -41,10 +42,11 @@ const tables={
  savings:{title:"Tabungan",label:"Setoran",fields:[["date","Tanggal","date",true],["contributor","Disetor oleh","text",true],["amount","Jumlah (Rp)","number",true],["notes","Catatan","text",false]]},
  vendors:{title:"Vendor",label:"Vendor",fields:[["name","Nama vendor","text",true],["category","Kategori","text",true],["contact","Kontak","text",false],["price","Harga deal (Rp)","number",false],["dp","DP (Rp)","number",false],["paid","Sudah dibayar (Rp)","number",false],["status","Status","select:Belum dihubungi,Diskusi,Booked,Selesai",false],["notes","Catatan","textarea",false]]},
  tasks:{title:"Checklist",label:"Tugas",fields:[["name","Nama tugas","text",true],["category","Tahap/kategori","text",false],["due_date","Deadline","date",false],["pic","Ditugaskan kepada","select:Jamal,Vira,Both",false],["status","Status","select:Belum mulai,Proses,Selesai",false],["notes","Catatan","textarea",false]]},
- guests:{title:"Daftar tamu",label:"Tamu",fields:[["name","Nama tamu","text",true],["side","Keluarga","select:Keluarga Jamal,Keluarga Vira,Teman,Lainnya",false],["count","Jumlah orang","number",false],["rsvp","Konfirmasi","select:Belum dikonfirmasi,Hadir,Tidak hadir",false],["notes","Catatan","text",false]]},
+ guests:{title:"Daftar tamu",label:"Tamu",fields:[["name","Nama tamu","text",true],["side","Tamu dari","select:Jamal,Vira",true],["category","Kategori","select:Keluarga,Teman,Kantor,Tetangga,Lain-lain",true],["event_type","Jenis undangan","select:Tunangan,Pernikahan",true],["whatsapp","Nomor WhatsApp","tel",false],["count","Jumlah orang","number",false],["rsvp","Konfirmasi","select:Belum dikonfirmasi,Hadir,Tidak hadir",false],["notes","Ucapan & doa / Catatan","textarea",false]]},
  timeline:{title:"Timeline acara",label:"Agenda",fields:[["date","Tanggal","date",true],["time","Jam","time",false],["name","Agenda","text",true],["location","Lokasi","text",false],["pic","PIC","text",false],["notes","Catatan","textarea",false]]},
  notes:{title:"Catatan & inspirasi",label:"Referensi",fields:[["name","Judul","text",true],["category","Kategori","text",false],["image_url","Link gambar","url",false],["image_file","Unggah gambar","file",false],["url","Link sosial/media","url",false],["notes","Isi catatan","textarea",false]]},
- seserahan:{title:"Seserahan",label:"Seserahan",fields:[["name","Nama item","text",true],["occasion","Antaran","select:Tunangan,Pernikahan",true],["category","Kategori","text",false],["quantity","Jumlah","number",false],["store_url","Link toko","url",false],["status","Status","select:Belum dibeli,Dibeli,Siap",false],["notes","Catatan","textarea",false]]}
+ seserahan:{title:"Seserahan",label:"Seserahan",fields:[["name","Nama item","text",true],["occasion","Antaran","select:Tunangan,Pernikahan",true],["category","Kategori","text",false],["quantity","Jumlah","number",false],["store_url","Link toko","url",false],["status","Status","select:Belum dibeli,Dibeli,Siap",false],["notes","Catatan","textarea",false]]},
+ "marriage-docs":{title:"Berkas Nikah",label:"Berkas"}
 };
 async function init(){
  $("configNotice").classList.toggle("hidden",configured);
@@ -101,6 +103,8 @@ async function renderSettings(){
  const weddingTime=s.wedding_time||"09:00";
  const mapLocation=s.location||"";
  const mapUrl=s.map_url||"";
+ const engagementMusicUrl=s.engagement_music_url||"";
+ const weddingMusicUrl=s.wedding_music_url||"";
  let previewUrl=buildMapEmbedUrl(mapLocation,mapUrl);
  $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil, anggota, dan pembayaran.</p></div>
   <form id="settingsForm" class="settings-card">
@@ -117,6 +121,20 @@ async function renderSettings(){
     <label class="settings-field settings-span">Tagar pernikahan (opsional)<input name="hashtag" type="text" value="${escapeHtml(s.hashtag||"#JyaRakaWedding")}" placeholder="#JyaRakaWedding"></label>
     <label class="settings-field settings-span">Zona waktu acara<select name="time_zone"><option value="WIB" ${s.time_zone==="WIB"||!s.time_zone?"selected":""}>WIB - Jawa, Sumatra, Kalimantan Barat &amp; Tengah</option><option value="WITA" ${s.time_zone==="WITA"?"selected":""}>WITA - Sulawesi, Bali, Nusa Tenggara, Kalimantan Selatan &amp; Timur</option><option value="WIT" ${s.time_zone==="WIT"?"selected":""}>WIT - Maluku &amp; Papua</option></select></label>
     <label class="settings-field settings-span">Perkiraan jumlah tamu (opsional)<input name="guest_estimate" type="number" min="0" value="${escapeHtml(s.guest_estimate||"")}" placeholder="0"></label>
+   </div>
+   <div class="settings-music-block">
+    <h4>Musik undangan</h4>
+    <p class="muted small">Unggah satu file musik untuk setiap jenis undangan. Format MP3, MP4, OGG, WAV, atau M4A.</p>
+    <div class="settings-grid">
+     <label class="settings-field">Musik undangan tunangan
+      <input name="engagement_music" type="file" accept="audio/mpeg,audio/mp4,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,video/mp4">
+      ${engagementMusicUrl?`<span class="settings-current-file">Musik saat ini: <a href="${escapeHtml(engagementMusicUrl)}" target="_blank" rel="noopener noreferrer">Dengar / buka musik</a></span>`:`<span class="settings-current-file">Belum ada musik dipilih</span>`}
+     </label>
+     <label class="settings-field">Musik undangan pernikahan
+      <input name="wedding_music" type="file" accept="audio/mpeg,audio/mp4,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,video/mp4">
+      ${weddingMusicUrl?`<span class="settings-current-file">Musik saat ini: <a href="${escapeHtml(weddingMusicUrl)}" target="_blank" rel="noopener noreferrer">Dengar / buka musik</a></span>`:`<span class="settings-current-file">Belum ada musik dipilih</span>`}
+     </label>
+    </div>
    </div>
    <button class="btn primary settings-submit" type="submit">Simpan</button>
    <div class="settings-map-block"><h4>Pratinjau peta lokasi undangan</h4><div class="settings-map">${previewUrl?`<iframe src="${escapeHtml(previewUrl)}" title="Peta lokasi acara" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="settings-map-empty">Tambahkan lokasi atau link Google Maps untuk melihat peta.</div>`}</div></div>
@@ -146,6 +164,21 @@ async function renderSettings(){
   const weddingDate=values.wedding_date;
   delete values.engagement_date;
   values.wedding_date=weddingDate;
+  delete values.engagement_music;
+  delete values.wedding_music;
+  values.engagement_music_url=s.engagement_music_url||"";
+  values.wedding_music_url=s.wedding_music_url||"";
+  for(const [fieldName,columnName] of [["engagement_music","engagement_music_url"],["wedding_music","wedding_music_url"]]){
+   const file=$("settingsForm").elements[fieldName]?.files?.[0];
+   if(file){
+    if(file.size>20971520)return toast("Ukuran musik maksimal 20 MB");
+    const safeName=file.name.replace(/[^a-zA-Z0-9.-]/g,"-");
+    const path=`${workspace.id}/music/${columnName}-${Date.now()}-${safeName}`;
+    const upload=await db.storage.from("wedding-assets").upload(path,file,{cacheControl:"3600",upsert:false});
+    if(upload.error)return toast("Gagal unggah musik: "+upload.error.message);
+    values[columnName]=db.storage.from("wedding-assets").getPublicUrl(path).data.publicUrl;
+   }
+  }
   localStorage.setItem(`weddingSettings:${workspace.id}`,JSON.stringify(values));
   const result=await db.from("wedding_settings").upsert(values,{onConflict:"workspace_id"});
   if(result.error){
@@ -166,6 +199,180 @@ async function renderSettings(){
   await renderSettings();
  };
 }
+const marriageDocumentDefaults={
+ Vira:[
+  ["Surat pengantar RT/RW",""],
+  ["Surat pengantar nikah dari kelurahan/desa (formulir N1)",""],
+  ["Formulir permohonan kehendak nikah (N2)",""],
+  ["Surat persetujuan calon pengantin (N4)",""],
+  ["Surat izin orang tua (N5)","Hanya jika calon pengantin berusia 21 tahun"],
+  ["Fotokopi KTP",""],
+  ["Fotokopi Kartu Keluarga",""],
+  ["Fotokopi akta kelahiran / ijazah",""],
+  ["Pas foto 2x3 dan 4x6 latar biru","Jumlah lembar sesuai ketentuan KUA setempat"],
+  ["Surat keterangan sehat / Sertifikat vaksin","Jika diminta KUA setempat"],
+  ["Akta cerai / surat kematian pasangannya","Hanya untuk duda/janda"]
+ ],
+ Jamal:[
+  ["Surat pengantar RT/RW",""],
+  ["Surat pengantar nikah dari kelurahan/desa (formulir N1)",""],
+  ["Formulir permohonan kehendak nikah (N2)",""],
+  ["Surat persetujuan calon pengantin (N4)",""],
+  ["Surat izin orang tua (N5)","Hanya jika calon pengantin berusia 21 tahun"],
+  ["Fotokopi KTP",""],
+  ["Fotokopi Kartu Keluarga",""],
+  ["Fotokopi akta kelahiran / ijazah",""],
+  ["Pas foto 2x3 dan 4x6 latar biru","Jumlah lembar sesuai ketentuan KUA setempat"],
+  ["Surat keterangan sehat / Sertifikat vaksin","Jika diminta KUA setempat"],
+  ["Akta cerai / surat kematian pasangannya","Hanya untuk duda/janda"]
+ ],
+ Bersama:[
+  ["Daftar nikah online di SIMKAH","SIMKAH diisi calon pengantin melalui layanan setempat KUA"],
+  ["Surat rekomendasi nikah dari KUA domisili","Jika akad di luar kecamatan tempat tinggal pengantin"],
+  ["Bayar PNBP nikah Rp600.000 ke bank","Hanya jika akad di luar wilayah atau di luar jam kerja; D.KUA juga jam kerja, gratis"],
+  ["Ikut bimbingan perkawinan (Bimwin)","Jika diwajibkan KUA setempat"],
+  ["Fotokopi KTP 2 orang saksi",""],
+  ["Data wali nikah & fotokopi KTP wali",""]
+ ]
+};
+function marriageStorageKey(){
+ return `marriageDocuments:${workspace.id}`;
+}
+async function renderMarriageDocuments(){
+ const localKey=marriageStorageKey();
+ let data=[];
+ let tableAvailable=true;
+ const {data:tableData,error}=await db.from("marriage_documents").select("*").eq("workspace_id",workspace.id).order("created_at",{ascending:true});
+ if(error&&error.code==="PGRST205"){
+  tableAvailable=false;
+  try{data=JSON.parse(localStorage.getItem(localKey)||"[]")}catch(_error){data=[]}
+ }else if(error){
+  toast(error.message);
+ }else{
+  data=tableData||[];
+  if(!data.length){
+   const payload=[];
+   Object.entries(marriageDocumentDefaults).forEach(([owner,items])=>items.forEach(([name,description])=>payload.push({workspace_id:workspace.id,name,owner,description,done:false})));
+   const {data:inserted,error:insertError}=await db.from("marriage_documents").insert(payload).select("*");
+   if(insertError){
+    if(insertError.code==="PGRST205"){
+     data=payload;
+    }else{
+     toast(insertError.message);
+    }
+   }else{
+    data=inserted||payload;
+   }
+  }
+ }
+ if(!data.length){
+  data=[];
+  Object.entries(marriageDocumentDefaults).forEach(([owner,items])=>items.forEach(([name,description])=>data.push({id:`local-${owner}-${name}`,name,owner,description,done:false})));
+  localStorage.setItem(localKey,JSON.stringify(data));
+ }
+ const {data:eventDates}=await db.from("event_dates").select("wedding_date").eq("workspace_id",workspace.id).maybeSingle();
+ const weddingDate=eventDates?.wedding_date||"";
+ const total=28;
+ const ready=data.filter(row=>row.done).length;
+ const remaining=Math.max(total-ready,0);
+ const daysRemaining=weddingDate?Math.max(0,Math.ceil((new Date(weddingDate+"T00:00:00").getTime()-Date.now())/86400000)):null;
+ const weddingLabel=weddingDate?new Date(weddingDate+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Tanggal pernikahan belum ditentukan";
+ let deadlineText="Lengkapi tanggal pernikahan di Pengaturan.";
+ if(weddingDate){
+  const weddingTime=new Date(weddingDate+"T00:00:00");
+  const registrationTime=new Date(weddingTime);
+  registrationTime.setDate(registrationTime.getDate()-14);
+  const registrationLabel=registrationTime.toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const calendarRemaining=Math.max(0,Math.ceil((weddingTime.getTime()-Date.now())/86400000));
+  deadlineText=`Daftarkan ke KUA paling lambat ${registrationLabel}. 10 hari kerja sebelum akad. ${calendarRemaining} hari lagi. Belum termasuk libur nasional.`;
+ }
+ const cards=["Vira","Jamal","Bersama"].map(owner=>{
+  const items=data.filter(row=>row.owner===owner);
+  const readyCount=items.filter(row=>row.done).length;
+  return `<section class="marriage-doc-card"><div class="marriage-doc-card-head"><h3>${owner==="Vira"?"Mempelai wanita":owner==="Jamal"?"Mempelai pria":"Bersama"}</h3><span class="marriage-doc-count ${readyCount===items.length&&items.length?"done":""}">${readyCount?readyCount+"/":""}${items.length?items.length+" siap":items.length+" dokumen"}</span></div><div class="marriage-doc-list">${items.map(row=>{
+   return `<label class="marriage-doc-row ${row.done?"done":""}"><input type="checkbox" data-marriage-toggle="${escapeHtml(row.id)}" ${row.done?"checked":""}><span class="marriage-doc-copy"><strong>${escapeHtml(row.name)}</strong>${row.description?`<small>${escapeHtml(row.description)}</small>`:""}</span><button type="button" class="marriage-doc-remove" data-marriage-delete="${escapeHtml(row.id)}" title="Hapus berkas">×</button></label>`;
+  }).join("")}</div></section>`;
+ }).join("");
+ $("pageContent").innerHTML=`<div class="marriage-docs-page"><header class="marriage-docs-header"><h3>Berkas nikah</h3><p>Pencatatan di KUA. Persyaratan bisa berbeda per daerah, pastikan ke kantor setempat.</p></header><section class="marriage-progress"><div class="marriage-progress-title"><strong>${ready}</strong><span>dari ${total} berkas siap</span></div><div class="marriage-progress-track"><span style="width:${Math.min(100,ready/total*100)}%"></span></div><p>${deadlineText}</p></section><div class="marriage-doc-grid">${cards}</div><section class="marriage-add-card"><h3>Tambah berkas</h3><form id="marriageAddForm"><div class="marriage-add-fields"><label>Nama berkas<input name="name" required placeholder="mis. Surat izin atasan"></label><label>Untuk<select name="owner"><option>Bersama</option><option>Vira</option><option>Jamal</option></select></label></div><label>Catatan (opsional)<input name="description" placeholder=""></label><button class="btn soft" type="submit">Tambah berkas</button></form><div class="marriage-reset-row"><span>Sudah pilih KUA/Catatan Sipil? Mulai ulang daftar (semua centang ikut terhapus).</span><button type="button" class="text-danger" id="resetMarriageDocs">Mulai ulang daftar berkas</button></div></section></div>`;
+ $("pageContent").querySelectorAll("[data-marriage-toggle]").forEach(input=>input.onchange=async()=>{
+  const id=input.dataset.marriageToggle;
+  const row=data.find(item=>String(item.id)===id);
+  if(row)row.done=input.checked;
+  if(!tableAvailable){
+   localStorage.setItem(localKey,JSON.stringify(data));
+   renderMarriageDocuments();
+   return;
+  }
+  const {error}=await db.from("marriage_documents").update({done:input.checked}).eq("id",id);
+  if(error&&error.code!=="PGRST205")toast(error.message);
+  if(error?.code==="PGRST205"){
+   localStorage.setItem(localKey,JSON.stringify(data));
+  }
+  renderMarriageDocuments();
+ });
+ $("pageContent").querySelectorAll("[data-marriage-delete]").forEach(button=>button.onclick=async()=>{
+  if(!confirm("Hapus berkas ini?"))return;
+  const id=button.dataset.marriageDelete;
+  if(!tableAvailable){
+   data=data.filter(row=>String(row.id)!==id);
+   localStorage.setItem(localKey,JSON.stringify(data));
+   renderMarriageDocuments();
+   return;
+  }
+  const {error}=await db.from("marriage_documents").delete().eq("id",id);
+  if(error&&error.code!=="PGRST205")return toast(error.message);
+  if(error?.code==="PGRST205"){
+   data=data.filter(row=>String(row.id)!==id);
+   localStorage.setItem(localKey,JSON.stringify(data));
+  }
+  renderMarriageDocuments();
+ });
+ $("marriageAddForm").onsubmit=async event=>{
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(event.currentTarget));
+  const payload={workspace_id:workspace.id,name:values.name.trim(),owner:values.owner,description:values.description?.trim()||"",done:false};
+  if(!payload.name)return;
+  if(!tableAvailable){
+   const localRow={id:`local-${Date.now()}`,...payload};
+   data.push(localRow);
+   localStorage.setItem(localKey,JSON.stringify(data));
+   toast("Berkas berhasil ditambahkan");
+   renderMarriageDocuments();
+   return;
+  }
+  const {data:inserted,error}=await db.from("marriage_documents").insert(payload).select("*").single();
+  if(error&&error.code==="PGRST205"){
+   const localRow={id:`local-${Date.now()}`,...payload};
+   data.push(localRow);
+   localStorage.setItem(localKey,JSON.stringify(data));
+  }else if(error){
+   return toast(error.message);
+  }else if(inserted){
+   data.push(inserted);
+  }
+  toast("Berkas berhasil ditambahkan");
+  renderMarriageDocuments();
+ };
+ $("resetMarriageDocs").onclick=async()=>{
+  if(!confirm("Mulai ulang semua daftar berkas?"))return;
+  if(!tableAvailable){
+   data.forEach(row=>row.done=false);
+   localStorage.setItem(localKey,JSON.stringify(data));
+   toast("Daftar berkas direset");
+   renderMarriageDocuments();
+   return;
+  }
+  const {error}=await db.from("marriage_documents").update({done:false}).eq("workspace_id",workspace.id);
+  if(error&&error.code==="PGRST205"){
+   data.forEach(row=>row.done=false);
+   localStorage.setItem(localKey,JSON.stringify(data));
+  }else if(error){
+   return toast(error.message);
+  }
+  toast("Daftar berkas direset");
+  renderMarriageDocuments();
+ };
+}
 async function render(){
  if(!workspace)return;
  $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":page==="seserahan"?"Seserahan":tables[page]?.title;
@@ -177,13 +384,38 @@ async function render(){
  if(page==="tasks"){await renderTasks(rows[page]);return}
  if(page==="notes"){renderNotes(rows[page]);return}
  if(page==="seserahan"){renderSeserahan(rows[page]);return}
+ if(page==="marriage-docs"){await renderMarriageDocuments();return}
  if(page==="settings"){await renderSettings();return}
  const guestSummary=page==="guests"?renderGuestSummary(rows[page]):"";
- content.innerHTML=`<div class="panel"><div class="toolbar"><div><h3>${def.title}</h3><p class="muted small">Data tersimpan dan dibagikan dengan pasangan.</p></div><button class="btn primary" id="addRow">Tambah ${def.label}</button></div>${guestSummary}${renderTable(page,rows[page])}</div>`;
+ const guestTools=page==="guests"?renderGuestTools(rows[page]):"";
+ const displayedGuests=page==="guests"?getDisplayedGuests(rows[page]):rows[page];
+ content.innerHTML=`<div class="panel guest-panel"><div class="toolbar"><div><h3>${def.title}</h3><p class="muted small">Data tersimpan dan dibagikan dengan pasangan.</p></div><button class="btn primary" id="addRow">Tambah ${def.label}</button></div>${guestSummary}${guestTools}${page==="guests"?`<div id="guestTableSection">${renderGuestTable(displayedGuests)}</div>`:renderTable(page,displayedGuests)}</div>`;
  $("addRow").onclick=()=>openForm(page);
  content.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openForm(page,rows[page].find(r=>r.id===b.dataset.edit)));
  content.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRow(page,b.dataset.delete));
+ content.querySelectorAll("[data-whatsapp]").forEach(b=>b.onclick=()=>sendGuestWhatsApp(rows[page].find(r=>r.id===b.dataset.whatsapp)));
+ content.querySelectorAll("[data-copy-invitation]").forEach(b=>b.onclick=()=>copyGuestInvitation(rows[page].find(r=>r.id===b.dataset.copyInvitation)));
  content.querySelectorAll("[data-toggle]").forEach(b=>b.onchange=()=>toggleTask(b.dataset.toggle,b.checked));
+ content.querySelectorAll("[data-guest-filter]").forEach(b=>b.onclick=()=>{guestFilter=b.dataset.guestFilter;render()});
+ if(page==="guests"&&$("guestSearch")){
+  const searchInput=$("guestSearch");
+  const clearButton=$("clearGuestSearch");
+  const updateGuestTable=()=>{
+   const section=$("guestTableSection");
+   if(section)section.innerHTML=renderGuestTable(getDisplayedGuests(rows.guests||[]));
+   section?.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openForm("guests",(rows.guests||[]).find(r=>r.id===b.dataset.edit)));
+   section?.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRow("guests",b.dataset.delete));
+   section?.querySelectorAll("[data-whatsapp]").forEach(b=>b.onclick=()=>sendGuestWhatsApp((rows.guests||[]).find(r=>r.id===b.dataset.whatsapp)));
+   section?.querySelectorAll("[data-copy-invitation]").forEach(b=>b.onclick=()=>copyGuestInvitation((rows.guests||[]).find(r=>r.id===b.dataset.copyInvitation)));
+   if(clearButton)clearButton.hidden=!guestSearch;
+  };
+  searchInput.oninput=e=>{guestSearch=e.target.value;updateGuestTable()};
+  if(clearButton)clearButton.onclick=()=>{guestSearch="";searchInput.value="";updateGuestTable();searchInput.focus()};
+ }
+ if(page==="guests"&&$("saveGuestTemplate")){
+  $("saveGuestTemplate").onclick=()=>{localStorage.setItem(guestTemplateKey(),$("guestWhatsappTemplate").value);toast("Template pesan disimpan")};
+  if($("copyGuestTemplate"))$("copyGuestTemplate").onclick=()=>copyText($("guestWhatsappTemplate").value);
+ }
 }
 function renderBudget(data){
  const planned=data.reduce((total,row)=>total+Number(row.planned||0),0);
@@ -280,21 +512,136 @@ function renderNotes(data){
 function renderTable(key,data){
  if(!data.length)return `<div class="empty">Belum ada data. Klik “Tambah” untuk mulai mengisi.</div>`;
  const cols=tables[key].fields.filter(f=>!["notes","url"].includes(f[0])).slice(0,6);
- return `<div class="table-wrap"><table><thead><tr>${cols.map(f=>`<th>${f[1]}</th>`).join("")}<th>Aksi</th></tr></thead><tbody>${data.map(r=>`<tr>${cols.map(f=>`<td>${f[0]==="planned"||f[0]==="actual"||f[0]==="amount"||f[0]==="price"||f[0]==="dp"||f[0]==="paid"?rupiah(r[f[0]]):escapeHtml(f[0]==="side"?guestSideLabel(r[f[0]]):r[f[0]]||"-")}</td>`).join("")}<td class="actions"><button data-edit="${r.id}">Edit</button><button class="del" data-delete="${r.id}">Hapus</button></td></tr>`).join("")}</tbody></table></div>`;
+ return `<div class="table-wrap"><table><thead><tr>${cols.map(f=>`<th>${f[1]}</th>`).join("")}<th>Aksi</th></tr></thead><tbody>${data.map(r=>`<tr>${cols.map(f=>`<td>${f[0]==="planned"||f[0]==="actual"||f[0]==="amount"||f[0]==="price"||f[0]==="dp"||f[0]==="paid"?rupiah(r[f[0]]):escapeHtml(f[0]==="side"?guestSideLabel(r[f[0]]):r[f[0]]||"-")}</td>`).join("")}<td class="actions">${key==="guests"?`<button data-copy-invitation="${r.id}">Salin teks</button>${r.whatsapp?`<button data-whatsapp="${r.id}">Kirim pesan</button>`:""}`:""}<button data-edit="${r.id}">Edit</button><button class="del" data-delete="${r.id}">Hapus</button></td></tr>`).join("")}</tbody></table></div>`;
+}
+function renderGuestTable(data){
+ if(!data.length)return `<div class="empty">Belum ada tamu yang cocok dengan pencarian atau filter.</div>`;
+ return `<div class="guest-table-wrap"><table class="guest-table"><thead><tr><th>Nama tamu</th><th>Tamu dari</th><th>Jenis undangan</th><th>Kategori</th><th>WhatsApp</th><th>Konfirmasi</th><th>Hadir</th><th>Ucapan &amp; doa</th><th>Aksi</th></tr></thead><tbody>${data.map(row=>{
+  const status=row.rsvp||"Belum dikonfirmasi";
+  const statusClass=status==="Hadir"?"present":status==="Tidak hadir"?"declined":"pending";
+  const phone=escapeHtml(row.whatsapp||"-");
+  const count=row.rsvp==="Hadir"?guestCountForRow(row):"-";
+  const note=row.notes?`<div class="guest-note-text">${escapeHtml(row.notes)}</div>`:'<span class="guest-note-empty">Belum ada ucapan</span>';
+  return `<tr class="guest-main-row"><td><strong class="guest-name">${escapeHtml(row.name||"-")}</strong></td><td>${escapeHtml(normalizeGuestSide(row.side)||"-")}</td><td>${escapeHtml(row.event_type||"Pernikahan")}</td><td>${escapeHtml(row.category||"Lain-lain")}</td><td>${phone}</td><td><span class="guest-rsvp ${statusClass}">${escapeHtml(status)}</span></td><td class="guest-count">${count}</td><td class="guest-note">${note}</td><td><div class="guest-actions"><button data-copy-invitation="${row.id}" title="Salin teks undangan">Salin teks</button>${row.whatsapp?`<button data-whatsapp="${row.id}" title="Kirim melalui WhatsApp">Kirim</button>`:""}<button data-edit="${row.id}" title="Edit tamu">Edit</button><button class="del" data-delete="${row.id}" title="Hapus tamu">Hapus</button></div></td></tr>`;
+ }).join("")}</tbody></table></div>`;
 }
 function guestSideLabel(side){
  if(side==="Keluarga pria")return "Keluarga Jamal";
  if(side==="Keluarga wanita")return "Keluarga Vira";
  return side||"-";
 }
+function normalizeGuestSide(side){
+ if(side==="Keluarga pria"||side==="Keluarga Jamal")return "Jamal";
+ if(side==="Keluarga wanita"||side==="Keluarga Vira")return "Vira";
+ return side||"";
+}
 function guestCountForRow(row){
  return row.count===null||row.count===undefined||row.count===""?1:Number(row.count)||0;
 }
 function renderGuestSummary(data){
- const jamal=data.filter(r=>r.side==="Keluarga Jamal"||r.side==="Keluarga pria").reduce((total,r)=>total+guestCountForRow(r),0);
- const vira=data.filter(r=>r.side==="Keluarga Vira"||r.side==="Keluarga wanita").reduce((total,r)=>total+guestCountForRow(r),0);
- const others=data.filter(r=>!["Keluarga Jamal","Keluarga pria","Keluarga Vira","Keluarga wanita"].includes(r.side)).reduce((total,r)=>total+guestCountForRow(r),0);
- return `<div class="grid stats guest-summary"><div class="stat"><div class="stat-label">Jamal</div><div class="stat-value">${jamal}</div></div><div class="stat"><div class="stat-label">Vira</div><div class="stat-value">${vira}</div></div><div class="stat"><div class="stat-label">Teman &amp; lainnya</div><div class="stat-value">${others}</div></div><div class="stat"><div class="stat-label">Total</div><div class="stat-value">${jamal+vira+others}</div></div></div>`;
+ const jamal=data.filter(r=>r.side==="Jamal"||r.side==="Keluarga Jamal"||r.side==="Keluarga pria").reduce((total,r)=>total+guestCountForRow(r),0);
+ const vira=data.filter(r=>r.side==="Vira"||r.side==="Keluarga Vira"||r.side==="Keluarga wanita").reduce((total,r)=>total+guestCountForRow(r),0);
+ const family=data.filter(r=>r.category==="Keluarga").reduce((total,r)=>total+guestCountForRow(r),0);
+ const total=data.reduce((total,r)=>total+guestCountForRow(r),0);
+ const attending=data.filter(r=>r.rsvp==="Hadir").reduce((total,r)=>total+guestCountForRow(r),0);
+ const declined=data.filter(r=>r.rsvp==="Tidak hadir").reduce((total,r)=>total+guestCountForRow(r),0);
+ const pending=data.filter(r=>!r.rsvp||r.rsvp==="Belum dikonfirmasi").reduce((total,r)=>total+guestCountForRow(r),0);
+ return `<div class="grid stats guest-summary"><div class="stat"><div class="stat-label">Semua tamu</div><div class="stat-value">${total}</div></div><div class="stat"><div class="stat-label">Tamu dari Jamal</div><div class="stat-value">${jamal}</div></div><div class="stat"><div class="stat-label">Tamu dari Vira</div><div class="stat-value">${vira}</div></div><div class="stat"><div class="stat-label">Keluarga</div><div class="stat-value">${family}</div></div></div><div class="grid stats rsvp-summary"><div class="stat rsvp-attending"><div class="stat-label">Hadir</div><div class="stat-value">${attending}</div></div><div class="stat rsvp-declined"><div class="stat-label">Tidak hadir</div><div class="stat-value">${declined}</div></div><div class="stat rsvp-pending"><div class="stat-label">Belum menjawab</div><div class="stat-value">${pending}</div></div></div>`;
+}
+let guestFilter="Semua tamu";
+let guestSearch="";
+function getDisplayedGuests(data){
+ return data.filter(row=>{
+  let matchesFilter=true;
+  if(guestFilter==="Semua tamu")matchesFilter=true;
+  else if(guestFilter==="Tunangan"||guestFilter==="Pernikahan")matchesFilter=(row.event_type||"Pernikahan")===guestFilter;
+  else if(["Jamal","Vira"].includes(guestFilter))matchesFilter=row.side===guestFilter||row.side===`Keluarga ${guestFilter==="Jamal"?"pria":"wanita"}`||row.side===`Keluarga ${guestFilter}`;
+  else if(guestFilter==="Hadir")matchesFilter=row.rsvp==="Hadir";
+  else if(guestFilter==="Tidak hadir")matchesFilter=row.rsvp==="Tidak hadir";
+  else if(guestFilter==="Belum menjawab")matchesFilter=!row.rsvp||row.rsvp==="Belum dikonfirmasi";
+  else matchesFilter=row.category===guestFilter||(guestFilter==="Lain-lain"&&!row.category);
+  const search=guestSearch.trim().toLowerCase();
+  const matchesSearch=!search||String(row.name||"").toLowerCase().includes(search)||String(row.notes||"").toLowerCase().includes(search);
+  return matchesFilter&&matchesSearch;
+ });
+}
+const guestTemplateKey=()=>{
+ return `guestWhatsappTemplate:${workspace?.id||"default"}`;
+};
+function renderGuestTools(data){
+ const template=localStorage.getItem(guestTemplateKey())||`Kepada Yth. {name},
+
+Dengan penuh suka cita, kami mengundang Bapak/Ibu/Saudara/i untuk hadir di hari pernikahan kami, {mempelai}.
+
+Tanggal: {tanggal}
+Tempat: {lokasi}
+
+Kartu undangan, peta lokasi, dan konfirmasi kehadiran ada di link berikut:
+{link}
+
+Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir. Terima kasih.`;
+ const filters=["Semua tamu","Tunangan","Pernikahan","Jamal","Vira","Keluarga","Teman","Kantor","Tetangga","Lain-lain","Hadir","Tidak hadir","Belum menjawab"];
+ const tabs=filters.map(filter=>`<button type="button" class="${guestFilter===filter?"active":""}" data-guest-filter="${filter}">${filter}</button>`).join("");
+ return `<div class="guest-tools"><div class="guest-search-row"><label for="guestSearch">Cari nama tamu</label><div class="guest-search-control"><input id="guestSearch" class="guest-search" type="search" value="${escapeHtml(guestSearch)}" placeholder="Ketik nama tamu..."><button type="button" id="clearGuestSearch" class="guest-search-clear" ${guestSearch?"":"hidden"}>Hapus</button></div></div><div class="guest-filter-tabs">${tabs}</div><details class="whatsapp-template"><summary>Pesan undangan WhatsApp</summary><div class="whatsapp-template-body"><p class="muted small">Gunakan <code>{name}</code>, <code>{mempelai}</code>, <code>{tanggal}</code>, <code>{lokasi}</code>, dan <code>{link}</code>.</p><textarea id="guestWhatsappTemplate">${escapeHtml(template)}</textarea><div class="guest-template-actions"><button type="button" class="btn primary" id="saveGuestTemplate">Simpan template</button><button type="button" class="btn soft" id="copyGuestTemplate">Salin template</button></div></div></details></div>`;
+}
+async function sendGuestWhatsApp(guest){
+ if(!guest)return;
+ const phone=String(guest.whatsapp||"").replace(/[^0-9]/g,"");
+ if(!phone){toast("Nomor WhatsApp tamu belum diisi");return openForm("guests",guest)}
+  const message=await buildGuestInvitationMessage(guest);
+  const normalizedPhone=phone.startsWith("0")?`62${phone.slice(1)}`:phone;
+  window.open(`https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`,"_blank","noopener,noreferrer");
+}
+async function buildGuestInvitationMessage(guest){
+ const [{data:settings},{data:eventDates}]=await Promise.all([
+  db.from("wedding_settings").select("bride_name,groom_name,wedding_date,engagement_time,wedding_time,location").eq("workspace_id",workspace.id).maybeSingle(),
+  db.from("event_dates").select("engagement_date,wedding_date").eq("workspace_id",workspace.id).maybeSingle()
+ ]);
+ const localSettings=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}");
+ const s={...localSettings,...(settings||{})};
+ const invitationEvent=guest.event_type||"Pernikahan";
+ const invitationDate=invitationEvent==="Tunangan"?(eventDates?.engagement_date||""): (s.wedding_date||eventDates?.wedding_date||"");
+ const dateLabel=invitationDate?new Date(invitationDate+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"{tanggal}";
+ const bride=s.bride_name||"Vira Rachma Fadila",groom=s.groom_name||"Jamaludin";
+ const linkUrl=new URL(location.href);
+ linkUrl.search="";
+ linkUrl.pathname=linkUrl.pathname.replace(/[^/]*$/, "rsvp.html");
+ linkUrl.hash="";
+ linkUrl.searchParams.set("v","3");
+ if(guest.short_code){
+  linkUrl.searchParams.set("i",guest.short_code);
+ }else{
+  linkUrl.searchParams.set("workspace",workspace.id);
+  linkUrl.searchParams.set("guest",guest.id);
+  linkUrl.searchParams.set("event",guest.event_type||"Pernikahan");
+ }
+ const template=localStorage.getItem(guestTemplateKey())||$("guestWhatsappTemplate")?.value||"";
+  return (template||"Assalamualaikum {name}, undangan pernikahan {mempelai} dapat dilihat di {link}.")
+  .replaceAll("{name}",guest.name||"")
+  .replaceAll("{mempelai}",`${bride} & ${groom}`)
+  .replaceAll("{tanggal}",dateLabel)
+  .replaceAll("{lokasi}",s.location||"Lokasi belum ditentukan")
+  .replaceAll("{link}",linkUrl.toString());
+}
+async function copyGuestInvitation(guest){
+  if(!guest)return;
+  await copyText(await buildGuestInvitationMessage(guest));
+}
+async function copyText(text){
+  try{
+   await navigator.clipboard.writeText(text);
+   toast("Teks berhasil disalin");
+  }catch(_error){
+   const textarea=document.createElement("textarea");
+   textarea.value=text;
+   textarea.style.position="fixed";
+   textarea.style.opacity="0";
+   document.body.appendChild(textarea);
+   textarea.select();
+   const copied=document.execCommand("copy");
+   textarea.remove();
+   toast(copied?"Teks berhasil disalin":"Gagal menyalin teks");
+  }
 }
 let countdownTimer=null;
 function countdownMarkup(date,label,kind){
@@ -338,13 +685,14 @@ async function renderDashboard(){
 }
 function openForm(key,row=null,initialValues=null){
  const def=tables[key];$("modalTitle").textContent=(row?"Edit ":"Tambah ")+def.label;
- $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const currentValue=row?.[name]??initialValues?.[name];const selectedValue=name==="side"&&row?guestSideLabel(row[name]):name==="pic"&&row?normalizeAssignee(row[name]):currentValue;let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>{const optionLabel=name==="pic"&&v==="Both"?"Keduanya":v;return `<option value="${v}" ${selectedValue===v?"selected":""}>${optionLabel}</option>`}).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
+ $("dataForm").innerHTML=def.fields.map(([name,label,type,required])=>{const currentValue=row?.[name]??initialValues?.[name];const selectedValue=name==="side"&&row?normalizeGuestSide(row[name]):name==="pic"&&row?normalizeAssignee(row[name]):currentValue;let input=type.startsWith("select:")?`<select name="${name}">${type.slice(7).split(",").map(v=>{const optionLabel=name==="pic"&&v==="Both"?"Keduanya":v;return `<option value="${v}" ${selectedValue===v?"selected":""}>${optionLabel}</option>`}).join("")}</select>`:type==="textarea"?`<textarea name="${name}">${escapeHtml(row?.[name]||"")}</textarea>`:type==="boolean"?`<label class="boolean-field"><input name="${name}" type="checkbox" ${row?.[name]?"checked":""}><span>${label}</span></label>`:type==="file"?`<input name="${name}" type="file" accept="image/jpeg,image/png,image/webp,image/gif">`:`<input name="${name}" type="${type}" value="${escapeHtml(row?.[name]??"")}" ${required?"required":""} ${type==="number"?'min="0"':''}>`;return type==="boolean"?input:`<label class="field">${label}${input}</label>`}).join("")+(key==="notes"&&row?.image_url?`<div class="upload-preview"><img src="${escapeHtml(row.image_url)}" alt="Pratinjau gambar"></div>`:"")+`<button class="btn primary full" type="submit">Simpan</button>`;
  $("modal").classList.remove("hidden");
  if(key==="notes"){
   const fileInput=$("dataForm").elements.image_file;
   fileInput.onchange=()=>{const file=fileInput.files[0];if(!file)return;const preview=$("dataForm").querySelector(".upload-preview")||document.createElement("div");preview.className="upload-preview";preview.innerHTML=`<img alt="Pratinjau gambar">`;if(!preview.parentNode)$("dataForm").insertBefore(preview,$("dataForm").querySelector("button"));preview.querySelector("img").src=URL.createObjectURL(file)};
  }
  $("dataForm").onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target));def.fields.filter(([, ,type])=>type==="boolean").forEach(([name])=>obj[name]=$("dataForm").elements[name].checked);delete obj.image_file; for(const k of Object.keys(obj))if(["planned","actual","amount","price","dp","paid","count","quantity"].includes(k)&&typeof obj[k]!=="boolean")obj[k]=Number(obj[k]||0);obj.workspace_id=workspace.id;
+ if(key==="guests")obj.short_code=row?.short_code||generateShortCode();
  if(key==="notes"){
   const file=$("dataForm").elements.image_file?.files[0];
   if(file){
