@@ -200,6 +200,7 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
 .settings-music-block p{margin:0 0 12px}
 .settings-current-file{font-size:11px;color:var(--muted-fg)}
 .settings-current-file a{color:var(--gold-ink)}
+.settings-selected-file{font-size:11px;color:var(--sage-ink);font-weight:600}
 .marriage-docs-page{display:grid;gap:16px}
 .marriage-docs-header h3{font-size:28px}
 .marriage-docs-header p{margin:6px 0 0;color:var(--muted-fg);font-size:13px}
