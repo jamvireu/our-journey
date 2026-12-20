@@ -124,14 +124,16 @@ async function renderSettings(){
    </div>
    <div class="settings-music-block">
     <h4>Musik undangan</h4>
-    <p class="muted small">Unggah satu file musik untuk setiap jenis undangan. Format MP3, MP4, OGG, WAV, atau M4A.</p>
+    <p class="muted small">Unggah satu file musik untuk setiap jenis undangan. Format MP3, MP4, OGG, WAV, atau M4A. Maksimal 100 MB.</p>
     <div class="settings-grid">
      <label class="settings-field">Musik undangan tunangan
       <input name="engagement_music" type="file" accept="audio/mpeg,audio/mp4,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,video/mp4">
+      <span class="settings-selected-file"></span>
       ${engagementMusicUrl?`<span class="settings-current-file">Musik saat ini: <a href="${escapeHtml(engagementMusicUrl)}" target="_blank" rel="noopener noreferrer">Dengar / buka musik</a></span>`:`<span class="settings-current-file">Belum ada musik dipilih</span>`}
      </label>
      <label class="settings-field">Musik undangan pernikahan
       <input name="wedding_music" type="file" accept="audio/mpeg,audio/mp4,audio/mp3,audio/ogg,audio/wav,audio/x-m4a,video/mp4">
+      <span class="settings-selected-file"></span>
       ${weddingMusicUrl?`<span class="settings-current-file">Musik saat ini: <a href="${escapeHtml(weddingMusicUrl)}" target="_blank" rel="noopener noreferrer">Dengar / buka musik</a></span>`:`<span class="settings-current-file">Belum ada musik dipilih</span>`}
      </label>
     </div>
@@ -152,6 +154,19 @@ async function renderSettings(){
  };
  $("settingsForm").elements.location?.addEventListener("input",updateSettingsMap);
  $("settingsForm").elements.map_url?.addEventListener("input",updateSettingsMap);
+ for(const fieldName of ["engagement_music","wedding_music"]){
+  $("settingsForm").elements[fieldName]?.addEventListener("change",event=>{
+   const file=event.target.files?.[0];
+   if(!file)return;
+   if(file.size>104857600){
+    toast("Ukuran musik maksimal 100 MB");
+    event.target.value="";
+    return;
+   }
+   const name=event.target.closest(".settings-field")?.querySelector(".settings-selected-file");
+   if(name)name.textContent=`Dipilih: ${file.name}`;
+  });
+ }
  updateSettingsMap();
  $("settingsForm").onsubmit=async event=>{
   event.preventDefault();
@@ -171,11 +186,12 @@ async function renderSettings(){
   for(const [fieldName,columnName] of [["engagement_music","engagement_music_url"],["wedding_music","wedding_music_url"]]){
    const file=$("settingsForm").elements[fieldName]?.files?.[0];
    if(file){
-    if(file.size>20971520)return toast("Ukuran musik maksimal 20 MB");
+    if(file.size>104857600)return toast("Ukuran musik maksimal 100 MB");
     const safeName=file.name.replace(/[^a-zA-Z0-9.-]/g,"-");
     const path=`${workspace.id}/music/${columnName}-${Date.now()}-${safeName}`;
-    const upload=await db.storage.from("wedding-assets").upload(path,file,{cacheControl:"3600",upsert:false});
-    if(upload.error)return toast("Gagal unggah musik: "+upload.error.message);
+    const uploadContentType=file.type||"video/mp4";
+    const upload=await db.storage.from("wedding-assets").upload(path,file,{cacheControl:"3600",upsert:false,contentType:uploadContentType});
+    if(upload.error)return toast(`Gagal unggah musik: ${upload.error.message}`);
     values[columnName]=db.storage.from("wedding-assets").getPublicUrl(path).data.publicUrl;
    }
   }
