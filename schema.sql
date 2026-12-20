@@ -60,9 +60,15 @@ create table if not exists public.task_category_order (
 );
 create table if not exists public.guests (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces(id) on delete cascade,
- name text not null, side text, count integer default 1, rsvp text, notes text,
+ name text not null, side text, category text, event_type text default 'Pernikahan', short_code text, whatsapp text, count integer default 1, rsvp text, notes text,
  created_at timestamptz default now()
 );
+alter table public.guests add column if not exists side text;
+alter table public.guests add column if not exists category text;
+alter table public.guests add column if not exists whatsapp text;
+alter table public.guests add column if not exists event_type text default 'Pernikahan';
+alter table public.guests add column if not exists short_code text;
+create unique index if not exists guests_short_code_uidx on public.guests(short_code) where short_code is not null;
 create table if not exists public.timeline (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces(id) on delete cascade,
  date date, time text, name text not null, location text, pic text, notes text,
@@ -85,6 +91,18 @@ create table if not exists public.seserahan (
  notes text,
  created_at timestamptz default now()
 );
+create table if not exists public.marriage_documents (
+ id uuid primary key default gen_random_uuid(),
+ workspace_id uuid not null references public.workspaces(id) on delete cascade,
+ name text not null,
+ owner text not null default 'Bersama',
+ description text,
+ done boolean default false,
+ created_at timestamptz default now()
+);
+alter table public.marriage_documents add column if not exists owner text;
+alter table public.marriage_documents add column if not exists description text;
+alter table public.marriage_documents add column if not exists done boolean default false;
 create table if not exists public.wedding_settings (
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null unique references public.workspaces(id) on delete cascade,
@@ -93,6 +111,8 @@ create table if not exists public.wedding_settings (
  wedding_date date,
  engagement_time text,
  wedding_time text,
+ engagement_music_url text,
+ wedding_music_url text,
  location text,
  map_url text,
  hashtag text,
@@ -107,9 +127,11 @@ alter table public.budget add column if not exists paid boolean default false;
 alter table public.notes add column if not exists image_url text;
 alter table public.wedding_settings add column if not exists engagement_time text;
 alter table public.wedding_settings add column if not exists wedding_time text;
+alter table public.wedding_settings add column if not exists engagement_music_url text;
+alter table public.wedding_settings add column if not exists wedding_music_url text;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('wedding-assets','wedding-assets',true,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
+values ('wedding-assets','wedding-assets',true,20971520,array['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/mp3','audio/ogg','audio/wav','audio/x-m4a','video/mp4'])
 on conflict (id) do update set
  public=excluded.public,
  file_size_limit=excluded.file_size_limit,
@@ -138,7 +160,7 @@ create policy "members can delete wedding assets" on storage.objects
 alter table workspaces enable row level security;
 alter table workspace_members enable row level security;
 do $$ declare t text; begin
- foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','seserahan','wedding_settings'] loop
+ foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','seserahan','marriage_documents','wedding_settings'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('drop policy if exists "members can manage own workspace data" on public.%I',t);
   execute format('create policy "members can manage own workspace data" on public.%I for all to authenticated using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id))',t);
@@ -172,5 +194,80 @@ create policy "members can manage event dates" on public.event_dates
  for all to authenticated
  using (public.is_workspace_member(workspace_id))
  with check (public.is_workspace_member(workspace_id));
+
+create or replace function public.get_guest_invitation(wid uuid, gid uuid)
+returns jsonb language sql security definer set search_path=public
+as $$
+ select jsonb_build_object(
+  'guest', to_jsonb(g),
+  'settings', to_jsonb(s),
+  'event', to_jsonb(e)
+ )
+ from public.guests g
+ left join public.wedding_settings s on s.workspace_id=g.workspace_id
+ left join public.event_dates e on e.workspace_id=g.workspace_id
+ where g.workspace_id=wid and g.id=gid;
+$$;
+grant execute on function public.get_guest_invitation(uuid,uuid) to anon, authenticated;
+
+create or replace function public.get_guest_invitation_v2(wid uuid, gid uuid)
+returns jsonb language sql security definer set search_path=public
+as $$
+ select jsonb_build_object(
+  'guest', to_jsonb(g),
+  'settings', coalesce(to_jsonb(s), '{}'::jsonb),
+  'event', coalesce(to_jsonb(e), '{}'::jsonb)
+ )
+ from public.guests g
+ left join public.wedding_settings s on s.workspace_id=g.workspace_id
+ left join public.event_dates e on e.workspace_id=g.workspace_id
+ where g.workspace_id=wid and g.id=gid
+ limit 1;
+$$;
+grant execute on function public.get_guest_invitation_v2(uuid,uuid) to anon, authenticated;
+
+create or replace function public.submit_guest_rsvp(wid uuid, gid uuid, answer text, guest_count integer)
+returns boolean language plpgsql security definer set search_path=public
+as $$
+begin
+ update public.guests
+ set rsvp=answer, count=guest_count
+ where workspace_id=wid and id=gid;
+ return found;
+end;
+$$;
+grant execute on function public.submit_guest_rsvp(uuid,uuid,text,integer) to anon, authenticated;
+
+create or replace function public.submit_guest_rsvp_with_note(wid uuid, gid uuid, answer text, guest_count integer, guest_note text)
+returns boolean language plpgsql security definer set search_path=public
+as $$
+begin
+ update public.guests
+ set rsvp=answer, count=guest_count, notes=guest_note
+ where workspace_id=wid and id=gid;
+ return found;
+end;
+$$;
+grant execute on function public.submit_guest_rsvp_with_note(uuid,uuid,text,integer,text) to anon, authenticated;
+
+update public.guests
+set short_code=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8))
+where short_code is null or btrim(short_code)='';
+
+create or replace function public.get_guest_invitation_by_code(invitation_code text)
+returns jsonb language sql security definer set search_path=public
+as $$
+ select jsonb_build_object(
+  'guest', to_jsonb(g),
+  'settings', coalesce(to_jsonb(s),'{}'::jsonb),
+  'event', coalesce(to_jsonb(e),'{}'::jsonb)
+ )
+ from public.guests g
+ left join public.wedding_settings s on s.workspace_id=g.workspace_id
+ left join public.event_dates e on e.workspace_id=g.workspace_id
+ where g.short_code=upper(btrim(invitation_code))
+ limit 1;
+$$;
+grant execute on function public.get_guest_invitation_by_code(text) to anon, authenticated;
 
 notify pgrst, 'reload schema';
