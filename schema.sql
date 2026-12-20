@@ -131,7 +131,7 @@ alter table public.wedding_settings add column if not exists engagement_music_ur
 alter table public.wedding_settings add column if not exists wedding_music_url text;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('wedding-assets','wedding-assets',true,20971520,array['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/mp3','audio/ogg','audio/wav','audio/x-m4a','video/mp4'])
+values ('wedding-assets','wedding-assets',true,104857600,array['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/mp3','audio/ogg','audio/wav','audio/x-m4a','video/mp4','application/octet-stream'])
 on conflict (id) do update set
  public=excluded.public,
  file_size_limit=excluded.file_size_limit,
