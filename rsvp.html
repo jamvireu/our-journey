@@ -48,6 +48,8 @@
     label{display:grid;gap:6px;margin-top:12px;font-size:9px;color:var(--muted)}
     textarea{width:100%;height:66px;resize:none;border:1px solid var(--line);border-radius:10px;padding:9px;font:11px Inter,sans-serif;color:var(--fg);background:var(--card)}
     textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(183,155,118,.15)}
+    #guestWishName{width:100%;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:11px Inter,sans-serif;color:var(--fg);background:var(--card)}
+    #guestWishName:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(183,155,118,.15)}
     #submitRsvp{width:100%;height:40px;margin-top:8px;border:0;border-radius:10px;background:#C7C6BE;color:white;font:600 11px Inter,sans-serif;cursor:pointer}
     #submitRsvp.ready{background:var(--fg)}
     #attendeeCountField.hidden{display:none}
@@ -55,14 +57,25 @@
     #attendeeCountField input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(183,155,118,.15)}
     .message{text-align:center;font-size:9px;min-height:14px;color:var(--muted);margin:7px 0 0}
     .footer{text-align:center;font-size:8px;color:#6d766f;margin:11px 0 0}
+    .wishes-card{width:min(320px,100%);margin-top:10px;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 12px 34px -18px rgba(69,72,63,.32)}
+    .wishes-card h2{font-family:"Playfair Display",Georgia,serif;font-size:15px;font-weight:500;margin:0 0 12px}
+    .wish-list{display:grid;gap:8px}
+    .wish-item{padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(241,237,229,.38)}
+    .wish-item strong{display:block;margin-bottom:4px;font-size:11px;color:var(--fg)}
+    .wish-item p{margin:0;font-size:10px;line-height:1.55;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+    .wish-empty{text-align:center;padding:10px;font-size:10px;color:var(--muted)}
+    .wish-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+    .wish-pagination button{height:32px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:0 9px;font:600 10px Inter,sans-serif;color:var(--fg);cursor:pointer}
+    .wish-pagination button:disabled{opacity:.45;cursor:not-allowed}
+    .wish-page-number{font-size:9px;color:var(--muted)}
     .music-toggle{position:fixed;right:18px;bottom:18px;z-index:50;height:42px;display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(230,223,211,.9);border-radius:22px;background:rgba(253,252,249,.96);color:var(--fg);box-shadow:0 8px 24px rgba(69,72,63,.18);padding:0 13px;font:600 11px Inter,sans-serif;cursor:pointer}
-    .music-toggle .music-icon{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:var(--beige);color:var(--gold-ink);font-size:13px}
+    .music-toggle .music-icon{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:var(--beige);color:var(--gold-ink);font-size:12px;line-height:1}
     .music-toggle.playing .music-icon{background:var(--sage);color:var(--fg)}
   </style>
 </head>
 <body>
   <div class="top-band"></div>
-  <button type="button" id="musicToggle" class="music-toggle" aria-label="Putar musik undangan" hidden><span class="music-icon">&#9835;</span><span id="musicLabel">Putar musik</span></button>
+  <button type="button" id="musicToggle" class="music-toggle" aria-label="Putar musik undangan" hidden><span class="music-icon" aria-hidden="true">&#9654;</span><span id="musicLabel">Putar musik</span></button>
   <main class="wrap">
     <header class="invitation-cover">
       <p id="coverEvent">Undangan pernikahan</p>
@@ -94,11 +107,23 @@
         <label id="attendeeCountField" class="hidden">Jumlah yang hadir
           <input id="attendeeCount" type="number" min="1" value="1">
         </label>
+        <label>Nama tamu
+          <input id="guestWishName" type="text" maxlength="100" placeholder="Nama Anda" required>
+        </label>
         <label>Ucapan &amp; doa (opsional)
           <textarea id="guestNote" placeholder="Tulis ucapan dan doa"></textarea>
         </label>
         <button type="button" id="submitRsvp">Kirim konfirmasi</button>
         <p id="message" class="message"></p>
+      </div>
+    </section>
+    <section class="wishes-card" id="wishesCard">
+      <h2>Ucapan &amp; doa</h2>
+      <div class="wish-list" id="wishList"><div class="wish-empty">Memuat ucapan...</div></div>
+      <div class="wish-pagination" id="wishPagination" hidden>
+        <button type="button" id="wishPrev">Sebelumnya</button>
+        <span class="wish-page-number" id="wishPageNumber"></span>
+        <button type="button" id="wishNext">Selanjutnya</button>
       </div>
     </section>
     <p class="footer">Dibuat oleh Vira & Jamal</p>
@@ -134,18 +159,52 @@
       return location?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`:"";
     }
     let invitationAudio=null;
+    let wishes=[],wishPage=1;
+    const wishesPerPage=5;
+    function renderWishes(){
+      const list=document.getElementById("wishList");
+      const pagination=document.getElementById("wishPagination");
+      if(!wishes.length){
+        list.innerHTML='<div class="wish-empty">Belum ada ucapan &amp; doa.</div>';
+        pagination.hidden=true;
+        return;
+      }
+      const pageCount=Math.ceil(wishes.length/wishesPerPage);
+      wishPage=Math.min(Math.max(1,wishPage),pageCount);
+      const start=(wishPage-1)*wishesPerPage;
+      list.innerHTML=wishes.slice(start,start+wishesPerPage).map(wish=>{
+        const name=String(wish.name||"Tamu Undangan").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        const note=String(wish.notes||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        return `<article class="wish-item"><strong>${name}</strong><p>${note}</p></article>`;
+      }).join("");
+      pagination.hidden=pageCount<=1;
+      document.getElementById("wishPageNumber").textContent=`${wishPage} / ${pageCount}`;
+      document.getElementById("wishPrev").disabled=wishPage<=1;
+      document.getElementById("wishNext").disabled=wishPage>=pageCount;
+    }
+    async function loadWishes(){
+      if(!workspaceId)return;
+      const {data,error}=await db.rpc("get_guest_wishes",{wid:workspaceId});
+      if(error){wishes=[]}else{
+        wishes=Array.isArray(data)?data:[];
+      }
+      renderWishes();
+    }
     function setupInvitationMusic(url){
       const button=document.getElementById("musicToggle");
       if(!url){button.hidden=true;return}
       invitationAudio=new Audio(url);
       invitationAudio.loop=true;
-      invitationAudio.preload="none";
+      invitationAudio.autoplay=true;
+      invitationAudio.preload="auto";
       invitationAudio.volume=.6;
       button.hidden=false;
       const updateMusicButton=()=>{
         const playing=!invitationAudio.paused;
         button.classList.toggle("playing",playing);
         button.setAttribute("aria-pressed",String(playing));
+        button.setAttribute("aria-label",playing?"Jeda musik undangan":"Putar musik undangan");
+        button.querySelector(".music-icon").textContent=playing?"\u275A\u275A":"\u25B6";
         document.getElementById("musicLabel").textContent=playing?"Jeda musik":"Putar musik";
       };
       button.onclick=async()=>{
@@ -156,14 +215,18 @@
           updateMusicButton();
         }
       };
-      const firstInteraction=async()=>{
+      const firstInteraction=async event=>{
+        if(event?.target?.closest?.("#musicToggle"))return;
         if(!invitationAudio||!invitationAudio.paused)return;
         try{await invitationAudio.play();updateMusicButton()}catch(_error){}
       };
       document.addEventListener("pointerdown",firstInteraction,{once:true});
       document.addEventListener("keydown",firstInteraction,{once:true});
+      document.addEventListener("touchstart",firstInteraction,{once:true});
       invitationAudio.addEventListener("pause",updateMusicButton);
       invitationAudio.addEventListener("play",updateMusicButton);
+      updateMusicButton();
+      firstInteraction();
     }
     async function loadInvitation(){
       let result;
@@ -202,8 +265,10 @@
       setupInvitationMusic(musicUrl||"");
       if(guestData.rsvp==="Hadir"||guestData.rsvp==="Tidak hadir")selectRsvp(guestData.rsvp);
       if(guestData.count&&Number(guestData.count)>0)document.getElementById("attendeeCount").value=Number(guestData.count);
+      document.getElementById("guestWishName").value="";
       if(guestData.notes)document.getElementById("guestNote").value=guestData.notes;
       if(guestData.rsvp==="Hadir"||guestData.rsvp==="Tidak hadir")document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
+      await loadWishes();
     }
     function selectRsvp(value){
       selectedRsvp=value;
@@ -214,15 +279,22 @@
       if(value==="Hadir"){const count=document.getElementById("attendeeCount");count.value=count.value&&Number(count.value)>0?count.value:"1"}
     }
     document.querySelectorAll("[data-rsvp]").forEach(button=>button.onclick=()=>selectRsvp(button.dataset.rsvp));
+    document.getElementById("wishPrev").onclick=()=>{wishPage--;renderWishes()};
+    document.getElementById("wishNext").onclick=()=>{wishPage++;renderWishes()};
     document.getElementById("submitRsvp").onclick=async()=>{
       if(!selectedRsvp){document.getElementById("message").textContent="Pilih konfirmasi kehadiran terlebih dahulu.";return}
+      const guestName=document.getElementById("guestWishName").value.trim();
+      if(!guestName){document.getElementById("message").textContent="Isi nama tamu terlebih dahulu.";document.getElementById("guestWishName").focus();return}
       const note=document.getElementById("guestNote").value.trim();
       const count=selectedRsvp==="Hadir"?Math.max(1,Number(document.getElementById("attendeeCount").value)||1):0;
-      let result=await db.rpc("submit_guest_rsvp_with_note",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count,guest_note:note});
+      let result=await db.rpc("submit_guest_rsvp_with_wish",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count,guest_name:guestName,guest_note:note});
+      if(result.error)result=await db.rpc("submit_guest_rsvp_with_note",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count,guest_note:note});
       if(result.error)result=await db.rpc("submit_guest_rsvp",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count});
       if(!result.error){
        document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
        document.getElementById("message").textContent=selectedRsvp==="Hadir"?"Terima kasih atas konfirmasinya. Sampai jumpa di hari bahagia kami!":"Konfirmasi berhasil disimpan. Terima kasih.";
+       wishPage=1;
+       await loadWishes();
       }else{
        document.getElementById("message").textContent="Gagal menyimpan konfirmasi.";
       }
