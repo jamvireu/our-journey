@@ -250,6 +250,21 @@ end;
 $$;
 grant execute on function public.submit_guest_rsvp_with_note(uuid,uuid,text,integer,text) to anon, authenticated;
 
+create or replace function public.submit_guest_rsvp_with_wish(wid uuid, gid uuid, answer text, guest_count integer, guest_name text, guest_note text)
+returns boolean language plpgsql security definer set search_path=public
+as $$
+begin
+ update public.guests
+ set rsvp=answer,
+     count=guest_count,
+     name=btrim(guest_name),
+     notes=guest_note
+ where workspace_id=wid and id=gid;
+ return found;
+end;
+$$;
+grant execute on function public.submit_guest_rsvp_with_wish(uuid,uuid,text,integer,text,text) to anon, authenticated;
+
 update public.guests
 set short_code=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8))
 where short_code is null or btrim(short_code)='';
@@ -269,5 +284,22 @@ as $$
  limit 1;
 $$;
 grant execute on function public.get_guest_invitation_by_code(text) to anon, authenticated;
+
+create or replace function public.get_guest_wishes(wid uuid)
+returns jsonb language sql security definer set search_path=public
+as $$
+ select coalesce(
+  jsonb_agg(
+   jsonb_build_object('name',g.name,'notes',g.notes,'created_at',g.created_at)
+   order by g.created_at desc nulls last
+  ),
+  '[]'::jsonb
+ )
+ from public.guests g
+ where g.workspace_id=wid
+   and g.notes is not null
+   and btrim(g.notes)<>'';
+$$;
+grant execute on function public.get_guest_wishes(uuid) to anon, authenticated;
 
 notify pgrst, 'reload schema';
