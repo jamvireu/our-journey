@@ -405,7 +405,7 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
 .guest-note{width:100%;min-width:0;max-width:none;color:var(--muted-fg);font-size:12px;line-height:1.55}
 .guest-note-text{min-height:38px;overflow:hidden;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(241,237,229,.45);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 .guest-note-empty{font-style:italic;color:#9A9B93}
-.guest-actions{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:nowrap;width:100%}
+.guest-actions{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap;width:100%}
 .guest-actions button{height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 9px;font-size:11px;font-weight:500;white-space:nowrap}
 .guest-actions button:hover{background:var(--muted-bg)}
 .guest-actions .del{color:var(--danger)}
