@@ -93,7 +93,7 @@ nav{display:grid;gap:4px}
 .main{min-width:0;display:flex;flex-direction:column}
 .topbar{position:sticky;top:0;z-index:10;height:64px;display:flex;justify-content:space-between;align-items:center;gap:15px;padding:0 clamp(16px,3vw,32px);background:rgba(248,246,241,.86);backdrop-filter:blur(8px);border-bottom:1px solid rgba(230,223,211,.7)}
 .topbar h2{font-size:21px}
-.mobile-brand,.mobile-menu-btn,.mobile-bottom-nav,.mobile-sidebar-close,.mobile-sidebar-backdrop{display:none}
+.mobile-brand,.mobile-menu-btn,.mobile-bottom-nav,.mobile-sidebar-close,.mobile-sidebar-backdrop,.mobile-logout-btn{display:none}
 .dashboard-music-toggle{position:fixed;right:18px;bottom:18px;z-index:36;height:42px;max-width:min(260px,calc(100vw - 36px));display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(230,223,211,.58);border-radius:22px;background:rgba(253,252,249,.38);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--fg);box-shadow:0 8px 24px rgba(69,72,63,.12);padding:0 12px;font:600 11px var(--sans);cursor:pointer}
 .dashboard-music-toggle[hidden]{display:none}
 .dashboard-music-toggle{transition:width .25s ease,padding .25s ease}
@@ -169,11 +169,15 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
 .field textarea{min-height:90px;resize:vertical;height:auto;padding:12px 14px}
 .field input[type="file"]{height:auto;padding:10px 12px;font-size:13px}
 .field input[type="file"]::file-selector-button{border:0;border-radius:8px;background:var(--beige);color:var(--fg);height:34px;padding:0 12px;margin-right:10px;font-weight:500}
-.modal{position:fixed;inset:0;background:rgba(69,72,63,.4);backdrop-filter:blur(2px);display:grid;place-items:center;padding:16px;z-index:20}
-.modal-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px;width:min(100%,500px);max-height:90vh;overflow:auto;position:relative;box-shadow:0 24px 60px -20px rgba(69,72,63,.45)}
+.modal{position:fixed;inset:0;background:rgba(69,72,63,.4);backdrop-filter:blur(2px);display:grid;place-items:center;padding:16px;z-index:60}
+.modal-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px;width:min(100%,500px);max-height:min(90vh,760px);overflow:hidden;display:flex;flex-direction:column;position:relative;box-shadow:0 24px 60px -20px rgba(69,72,63,.45)}
 .modal-close{position:absolute;right:18px;top:16px;border:0;background:none;font-size:13px;font-weight:500;color:var(--muted-fg)}
 .modal-close:hover{color:var(--fg)}
-.modal-card h3{margin-bottom:18px;font-size:24px}
+.modal-card h3{margin-bottom:18px;padding-right:48px;font-size:24px;flex:none}
+#dataForm{min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#dataForm>.field,#dataForm>.boolean-field,#dataForm>.upload-preview,#dataForm>.notice,#dataForm>p,#dataForm>div:not(.upload-preview){flex:none}
+#dataForm{overflow-y:auto;padding-right:2px}
+#dataForm>.btn.primary.full:last-child{position:sticky;bottom:-28px;margin-top:16px;z-index:2;box-shadow:0 -10px 18px var(--card)}
 .invite-code{font-family:var(--serif);font-size:30px;letter-spacing:.3em;color:var(--fg);background:var(--beige);padding:18px;border-radius:14px;text-align:center;margin:16px 0}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;transform:translateY(10px);transition:.2s;z-index:30;pointer-events:none}
 .toast.show{opacity:1;transform:none}
@@ -559,6 +563,8 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .sidebar nav{display:grid;gap:4px;overflow-y:auto;padding:0}
   .sidebar .nav-group{display:block}
   .sidebar .nav-item{height:42px;width:100%;padding:0 12px;font-size:14px}
+  .sidebar .side-bottom{display:grid!important;margin-top:auto}
+  .sidebar #logout{display:block!important;height:42px}
   .main{width:100%}
   .mobile-bottom-nav{display:grid;position:fixed;z-index:35;left:0;right:0;bottom:0;height:72px;grid-template-columns:repeat(4,1fr);background:rgba(253,252,249,.97);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(69,72,63,.08);padding:7px 8px calc(7px + env(safe-area-inset-bottom))}
   .mobile-bottom-nav button{position:relative;border:0;background:transparent;color:var(--muted-fg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600}
@@ -634,7 +640,10 @@ tbody tr:hover{background:rgba(241,237,229,.55)}tbody tr:last-child td{border-bo
   .settings-card{padding:16px}
   .settings-map{height:220px}
   .modal{padding:8px}
-  .modal-card{max-height:94vh;border-radius:16px;padding:20px 16px}
+  .modal{align-items:center;padding:8px}
+  .modal-card{width:calc(100% - 16px);height:min(86dvh,720px);max-height:86dvh;border-radius:16px;padding:18px 14px 14px;overflow:hidden}
+  #dataForm{flex:1;min-height:0;overflow-y:auto;padding-right:2px;padding-bottom:8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  #dataForm>.btn.primary.full:last-child{position:sticky;bottom:-14px;width:100%;margin-top:12px;margin-bottom:0;min-height:48px;box-shadow:0 -12px 18px var(--card)}
   .field,.settings-field{font-size:15px}
   .field input,.field select,.field textarea,.settings-field input,.settings-field select{height:48px;font-size:16px}
   .toast{left:12px;right:12px;bottom:12px;text-align:center}
