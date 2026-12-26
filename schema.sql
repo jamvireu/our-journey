@@ -243,10 +243,35 @@ as $$
 $$;
 grant execute on function public.get_guest_invitation_v2(uuid,uuid) to anon, authenticated;
 
+create or replace function public.is_rsvp_allowed(wid uuid, gid uuid)
+returns boolean language sql security definer set search_path=public
+as $$
+ select coalesce(bool_or(
+  coalesce(
+   current_date <=
+   coalesce(
+    case when upper(btrim(coalesce(g.event_type,'Pernikahan')))= 'TUNANGAN'
+         then e.engagement_date
+         else coalesce(e.wedding_date,s.wedding_date)
+    end
+   ) + 3,
+   true
+  )
+ ),true)
+  from public.guests g
+  left join public.event_dates e on e.workspace_id=g.workspace_id
+  left join public.wedding_settings s on s.workspace_id=g.workspace_id
+  where g.workspace_id=wid
+    and g.id=gid
+ ;
+$$;
+grant execute on function public.is_rsvp_allowed(uuid,uuid) to anon, authenticated;
+
 create or replace function public.submit_guest_rsvp(wid uuid, gid uuid, answer text, guest_count integer)
 returns boolean language plpgsql security definer set search_path=public
 as $$
 begin
+ if not public.is_rsvp_allowed(wid,gid) then return false; end if;
  update public.guests
  set rsvp=answer, count=guest_count
  where workspace_id=wid and id=gid;
@@ -259,6 +284,7 @@ create or replace function public.submit_guest_rsvp_with_note(wid uuid, gid uuid
 returns boolean language plpgsql security definer set search_path=public
 as $$
 begin
+ if not public.is_rsvp_allowed(wid,gid) then return false; end if;
  update public.guests
  set rsvp=answer, count=guest_count, notes=guest_note
  where workspace_id=wid and id=gid;
@@ -271,6 +297,7 @@ create or replace function public.submit_guest_rsvp_with_wish(wid uuid, gid uuid
 returns boolean language plpgsql security definer set search_path=public
 as $$
 begin
+ if not public.is_rsvp_allowed(wid,gid) then return false; end if;
  update public.guests
  set rsvp=answer,
      count=guest_count,
