@@ -5,7 +5,21 @@ const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.sta
 const db = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 let user=null, workspace=null, page="dashboard", authMode="login", rows={};
+let dashboardMusicAudio=null,dashboardMusicUrl="";
+let dashboardMusicCollapseTimer=null;
 const $=id=>document.getElementById(id);
+const themeFonts={
+ ivory:{serif:"'Playfair Display',Georgia,serif",sans:"'Inter',ui-sans-serif,system-ui,sans-serif"},
+ sage:{serif:"'Cormorant Garamond',Georgia,serif",sans:"'Inter',ui-sans-serif,system-ui,sans-serif"},
+ rose:{serif:"'DM Serif Display',Georgia,serif",sans:"'Inter',ui-sans-serif,system-ui,sans-serif"}
+};
+function applyWeddingTheme(theme){
+ const normalized=["ivory","sage","rose"].includes(theme)?theme:"ivory";
+ document.documentElement.dataset.theme=normalized;
+ const fonts=themeFonts[normalized];
+ document.documentElement.style.setProperty("--serif",fonts.serif);
+ document.documentElement.style.setProperty("--sans",fonts.sans);
+}
 const rupiah=n=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const escapeHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const normalizeAssignee=value=>value==="Keduanya"?"Both":value||"Both";
@@ -62,6 +76,28 @@ $("authForm").onsubmit=async e=>{e.preventDefault();const email=$("email").value
 };
 $("logout").onclick=()=>db.auth.signOut();
 $("nav").onclick=e=>{const b=e.target.closest("[data-page]");if(b){page=b.dataset.page;render()}};
+$("mobileBottomNav").onclick=e=>{
+ const b=e.target.closest("[data-page]");
+ if(!b)return;
+ page=b.dataset.page;
+ $("mobileBottomNav").querySelectorAll("[data-page]").forEach(item=>item.classList.toggle("active",item===b));
+ render();
+};
+const closeMobileSidebar=()=>{
+ document.querySelector(".sidebar")?.classList.remove("mobile-open");
+ $("mobileSidebarBackdrop")?.classList.remove("show");
+ document.body.classList.remove("mobile-menu-open");
+};
+$("mobileMenuBtn").onclick=()=>{
+ const sidebar=document.querySelector(".sidebar");
+ const open=sidebar?.classList.toggle("mobile-open");
+ $("mobileSidebarBackdrop")?.classList.toggle("show",!!open);
+ document.body.classList.toggle("mobile-menu-open",!!open);
+};
+$("mobileSidebarClose").onclick=closeMobileSidebar;
+$("mobileSidebarBackdrop").onclick=closeMobileSidebar;
+$("nav").addEventListener("click",closeMobileSidebar);
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMobileSidebar()});
 $("inviteBtn").onclick=showInvite;
 $("modalClose").onclick=()=>$("modal").classList.add("hidden");
 async function enterApp(){
@@ -85,7 +121,14 @@ async function createWorkspace(){const name=prompt("Nama workspace pasangan:","V
 }
 async function joinWorkspace(){const code=$("joinCode").value.trim().toUpperCase();if(!code)return;const {data,error}=await db.rpc("join_workspace_by_code",{invite_code_input:code});if(error)return toast(error.message);await loadWorkspace();render();toast("Berhasil bergabung!")}
 function showInvite(){if(!workspace)return toast("Buat workspace terlebih dahulu.");$("modalTitle").textContent="Undang pasangan";$("dataForm").innerHTML=`<p class="muted">Minta pasangan membuat akun, lalu masukkan kode ini di halaman awal.</p><div class="invite-code">${escapeHtml(workspace.invite_code)}</div><p class="small muted">Kode ini dapat digunakan pasangan untuk bergabung ke workspace yang sama.</p><button type="button" class="btn primary full" id="copyCode">Salin kode undangan</button>`;$("modal").classList.remove("hidden");$("copyCode").onclick=()=>{navigator.clipboard.writeText(workspace.invite_code);toast("Kode disalin")}}
-async function getRows(table){const {data,error}=await db.from(table).select("*").eq("workspace_id",workspace.id).order("created_at",{ascending:false});if(error){toast(error.message);return[]}return data||[]}
+async function getRows(table){
+ const query=db.from(table).select("*").eq("workspace_id",workspace.id);
+ const {data,error}=table==="notes"
+  ?await query.order("sort_order",{ascending:true}).order("created_at",{ascending:false})
+  :await query.order("created_at",{ascending:false});
+ if(error){toast(error.message);return[]}
+ return data||[];
+}
 async function renderSettings(){
  const [{data:settings,error:settingsError},{data:eventDates,error:eventError}]=await Promise.all([
   db.from("wedding_settings").select("*").eq("workspace_id",workspace.id).maybeSingle(),
@@ -105,6 +148,15 @@ async function renderSettings(){
  const mapUrl=s.map_url||"";
  const engagementMusicUrl=s.engagement_music_url||"";
  const weddingMusicUrl=s.wedding_music_url||"";
+ const countdownBackgroundUrl=s.countdown_background_url||"";
+ const countdownPosition=s.countdown_background_position||"center";
+ const countdownSize=s.countdown_background_size||"cover";
+ const countdownOverlay=Number(s.countdown_background_overlay??58);
+ const countdownHeight=Number(s.countdown_background_height??220);
+ const countdownPositionX=Number(s.countdown_background_position_x??50);
+ const countdownPositionY=Number(s.countdown_background_position_y??50);
+ const weddingTheme=["ivory","sage","rose"].includes(s.web_theme)?s.web_theme:"ivory";
+ applyWeddingTheme(weddingTheme);
  let previewUrl=buildMapEmbedUrl(mapLocation,mapUrl);
  $("pageContent").innerHTML=`<div class="settings-page"><div class="settings-header"><h3>Pengaturan</h3><p class="muted small">Profil, anggota, dan pembayaran.</p></div>
   <form id="settingsForm" class="settings-card">
@@ -122,6 +174,64 @@ async function renderSettings(){
     <label class="settings-field settings-span">Zona waktu acara<select name="time_zone"><option value="WIB" ${s.time_zone==="WIB"||!s.time_zone?"selected":""}>WIB - Jawa, Sumatra, Kalimantan Barat &amp; Tengah</option><option value="WITA" ${s.time_zone==="WITA"?"selected":""}>WITA - Sulawesi, Bali, Nusa Tenggara, Kalimantan Selatan &amp; Timur</option><option value="WIT" ${s.time_zone==="WIT"?"selected":""}>WIT - Maluku &amp; Papua</option></select></label>
     <label class="settings-field settings-span">Perkiraan jumlah tamu (opsional)<input name="guest_estimate" type="number" min="0" value="${escapeHtml(s.guest_estimate||"")}" placeholder="0"></label>
    </div>
+    <div class="settings-theme-block">
+     <h4>Tema website</h4>
+     <p class="muted small">Pilih tampilan yang digunakan untuk dashboard dan halaman undangan.</p>
+     <div class="theme-options">
+      <label class="theme-option theme-option-ivory ${weddingTheme==="ivory"?"selected":""}">
+       <input type="radio" name="web_theme" value="ivory" ${weddingTheme==="ivory"?"checked":""}>
+       <span class="theme-preview"><b>Aa</b><i></i><em></em></span>
+       <strong>Ivory Elegance</strong><small>Ivory, emas, Playfair</small>
+      </label>
+      <label class="theme-option theme-option-sage ${weddingTheme==="sage"?"selected":""}">
+       <input type="radio" name="web_theme" value="sage" ${weddingTheme==="sage"?"checked":""}>
+       <span class="theme-preview"><b>Aa</b><i></i><em></em></span>
+       <strong>Sage Garden</strong><small>Sage, hijau, Cormorant</small>
+      </label>
+      <label class="theme-option theme-option-rose ${weddingTheme==="rose"?"selected":""}">
+       <input type="radio" name="web_theme" value="rose" ${weddingTheme==="rose"?"checked":""}>
+       <span class="theme-preview"><b>Aa</b><i></i><em></em></span>
+       <strong>Rose Romance</strong><small>Mauve, blush, DM Serif</small>
+      </label>
+     </div>
+    </div>
+    <div class="settings-background-block">
+     <h4>Foto latar countdown</h4>
+     <p class="muted small">Pilih satu foto untuk latar belakang countdown di dashboard. Format JPG, PNG, WEBP, atau GIF. Maksimal 100 MB.</p>
+     <div class="settings-background-preview ${countdownBackgroundUrl?"has-image":""}" id="countdownBackgroundPreview" ${countdownBackgroundUrl?`style="background-image:url('${escapeHtml(countdownBackgroundUrl).replace(/'/g,"%27")}')"`:""}>
+      ${countdownBackgroundUrl?"":"Belum ada foto latar"}
+     </div>
+     <label class="settings-field">
+      <input name="countdown_background" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+      <span class="settings-selected-file"></span>
+      ${countdownBackgroundUrl?`<span class="settings-current-file">Foto saat ini: <a href="${escapeHtml(countdownBackgroundUrl)}" target="_blank" rel="noopener noreferrer">Lihat foto</a></span>`:`<span class="settings-current-file">Belum ada foto dipilih</span>`}
+     </label>
+     <div class="settings-grid settings-background-controls">
+      <div class="settings-field settings-drag-field">
+       <span>Geser foto</span>
+       <div class="settings-drag-hint">Tekan dan geser foto pada pratinjau di atas.</div>
+      </div>
+      <input name="countdown_background_position_x" type="hidden" value="${countdownPositionX}">
+      <input name="countdown_background_position_y" type="hidden" value="${countdownPositionY}">
+      <label class="settings-field">Ukuran foto
+       <select name="countdown_background_size">
+        <option value="cover" ${countdownSize==="cover"?"selected":""}>Isi penuh (crop)</option>
+        <option value="contain" ${countdownSize==="contain"?"selected":""}>Utuh tanpa crop</option>
+       </select>
+      </label>
+      <label class="settings-field settings-span">Kegelapan latar
+       <input name="countdown_background_overlay" type="range" min="0" max="85" value="${countdownOverlay}">
+       <span class="settings-range-value">${countdownOverlay}%</span>
+      </label>
+      <label class="settings-field settings-span">Tinggi tampilannya
+       <input name="countdown_background_height" type="range" min="160" max="400" step="10" value="${countdownHeight}">
+       <span class="settings-height-value">${countdownHeight}px</span>
+      </label>
+      <div class="settings-background-actions settings-span">
+       <button type="button" class="btn ghost" id="resetCountdownBackground" ${countdownBackgroundUrl?"":"disabled"}>Hapus latar &amp; kembali ke default</button>
+      </div>
+     </div>
+    </div>
    <div class="settings-music-block">
     <h4>Musik undangan</h4>
     <p class="muted small">Unggah satu file musik untuk setiap jenis undangan. Format MP3, MP4, OGG, WAV, atau M4A. Maksimal 100 MB.</p>
@@ -154,6 +264,13 @@ async function renderSettings(){
  };
  $("settingsForm").elements.location?.addEventListener("input",updateSettingsMap);
  $("settingsForm").elements.map_url?.addEventListener("input",updateSettingsMap);
+ document.querySelectorAll('input[name="web_theme"]').forEach(radio=>{
+  radio.addEventListener("change",()=>{
+   document.querySelectorAll(".theme-option").forEach(option=>option.classList.remove("selected"));
+   radio.closest(".theme-option")?.classList.add("selected");
+   applyWeddingTheme(radio.value);
+  });
+ });
  for(const fieldName of ["engagement_music","wedding_music"]){
   $("settingsForm").elements[fieldName]?.addEventListener("change",event=>{
    const file=event.target.files?.[0];
@@ -167,11 +284,122 @@ async function renderSettings(){
    if(name)name.textContent=`Dipilih: ${file.name}`;
   });
  }
+ $("settingsForm").elements.countdown_background?.addEventListener("change",event=>{
+  const file=event.target.files?.[0];
+  if(!file)return;
+  if(file.size>104857600){
+   toast("Ukuran foto maksimal 100 MB");
+   event.target.value="";
+   return;
+  }
+  const name=event.target.closest(".settings-field")?.querySelector(".settings-selected-file");
+  if(name)name.textContent=`Dipilih: ${file.name}`;
+  const preview=$("countdownBackgroundPreview");
+  if(preview){
+   preview.classList.add("has-image");
+   preview.style.backgroundImage=`url('${URL.createObjectURL(file)}')`;
+   preview.textContent="";
+    $("resetCountdownBackground")?.removeAttribute("disabled");
+    const currentFile=preview.closest(".settings-background-block")?.querySelector(".settings-current-file");
+    if(currentFile)currentFile.textContent=`Foto dipilih: ${file.name}`;
+  }
+ });
+ const countdownPreview=$("countdownBackgroundPreview");
+ let dragStart=null;
+ const updateCountdownPreview=()=>{
+  if(!countdownPreview)return;
+  const size=$("settingsForm").elements.countdown_background_size?.value||"cover";
+  const overlay=Number($("settingsForm").elements.countdown_background_overlay?.value||58);
+   const height=Number($("settingsForm").elements.countdown_background_height?.value||220);
+  const x=Number($("settingsForm").elements.countdown_background_position_x?.value||50);
+  const y=Number($("settingsForm").elements.countdown_background_position_y?.value||50);
+  countdownPreview.style.backgroundPosition=`${x}% ${y}%`;
+  countdownPreview.style.backgroundSize=size;
+   countdownPreview.style.height=`${Math.round(height*.68)}px`;
+  countdownPreview.style.boxShadow=`inset 0 0 0 999px rgba(69,72,63,${overlay/100})`;
+  const rangeValue=$("settingsForm").querySelector(".settings-range-value");
+  if(rangeValue)rangeValue.textContent=`${overlay}%`;
+   const heightValue=$("settingsForm").querySelector(".settings-height-value");
+   if(heightValue)heightValue.textContent=`${height}px`;
+ };
+ $("settingsForm").elements.countdown_background_size?.addEventListener("change",updateCountdownPreview);
+ $("settingsForm").elements.countdown_background_overlay?.addEventListener("input",updateCountdownPreview);
+ $("settingsForm").elements.countdown_background_height?.addEventListener("input",updateCountdownPreview);
+  countdownPreview.addEventListener("pointerdown",event=>{
+   if(!countdownPreview.classList.contains("has-image"))return;
+   countdownPreview.setPointerCapture(event.pointerId);
+   dragStart={
+    pointerX:event.clientX,
+    pointerY:event.clientY,
+    x:Number($("settingsForm").elements.countdown_background_position_x?.value||50),
+    y:Number($("settingsForm").elements.countdown_background_position_y?.value||50)
+   };
+   countdownPreview.classList.add("dragging");
+  });
+  countdownPreview.addEventListener("pointermove",event=>{
+   if(!dragStart)return;
+   const rect=countdownPreview.getBoundingClientRect();
+   const x=Math.round(Math.max(0,Math.min(100,dragStart.x+((event.clientX-dragStart.pointerX)/rect.width)*100)));
+   const y=Math.round(Math.max(0,Math.min(100,dragStart.y+((event.clientY-dragStart.pointerY)/rect.height)*100)));
+   $("settingsForm").elements.countdown_background_position_x.value=x;
+   $("settingsForm").elements.countdown_background_position_y.value=y;
+   updateCountdownPreview();
+  });
+  const endCountdownDrag=event=>{
+   if(!dragStart)return;
+   if(countdownPreview.hasPointerCapture?.(event.pointerId))countdownPreview.releasePointerCapture(event.pointerId);
+   dragStart=null;
+   countdownPreview.classList.remove("dragging");
+  };
+  countdownPreview.addEventListener("pointerup",endCountdownDrag);
+  countdownPreview.addEventListener("pointercancel",endCountdownDrag);
+  $("resetCountdownBackground")?.addEventListener("click",async()=>{
+   if(!confirm("Hapus foto latar countdown dan kembalikan tampilan default?"))return;
+   const resetValues={
+    workspace_id:workspace.id,
+    countdown_background_url:"",
+    countdown_background_position:"center",
+    countdown_background_size:"cover",
+    countdown_background_overlay:58,
+    countdown_background_height:220,
+    countdown_background_position_x:50,
+    countdown_background_position_y:50
+   };
+   const resetResult=await db.from("wedding_settings").upsert(resetValues,{onConflict:"workspace_id"});
+   if(resetResult.error&&resetResult.error.code!=="PGRST205"&&!resetResult.error.message?.toLowerCase().includes("could not find")){
+    toast(resetResult.error.message);
+    return;
+   }
+   let localValues={};
+   try{localValues=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}")}catch(_error){localValues={}}
+   localStorage.setItem(`weddingSettings:${workspace.id}`,JSON.stringify({...localValues,...resetValues,workspace_id:workspace.id}));
+   countdownPreview.classList.remove("has-image","dragging");
+   countdownPreview.style.backgroundImage="";
+   countdownPreview.style.backgroundSize="cover";
+   countdownPreview.style.backgroundPosition="center";
+   countdownPreview.style.boxShadow="none";
+   countdownPreview.textContent="Belum ada foto latar";
+   $("settingsForm").elements.countdown_background.value="";
+   $("settingsForm").elements.countdown_background_size.value="cover";
+   $("settingsForm").elements.countdown_background_overlay.value="58";
+   $("settingsForm").elements.countdown_background_height.value="220";
+   $("settingsForm").elements.countdown_background_position_x.value="50";
+   $("settingsForm").elements.countdown_background_position_y.value="50";
+   $("settingsForm").querySelector(".settings-range-value").textContent="58%";
+   $("settingsForm").querySelector(".settings-height-value").textContent="220px";
+   $("resetCountdownBackground").disabled=true;
+   toast("Latar countdown dikembalikan ke default");
+  });
+ updateCountdownPreview();
  updateSettingsMap();
  $("settingsForm").onsubmit=async event=>{
   event.preventDefault();
   const values=Object.fromEntries(new FormData(event.currentTarget));
   values.guest_estimate=values.guest_estimate?Number(values.guest_estimate):null;
+  values.countdown_background_overlay=values.countdown_background_overlay?Number(values.countdown_background_overlay):58;
+  values.countdown_background_height=values.countdown_background_height?Number(values.countdown_background_height):220;
+  values.countdown_background_position_x=values.countdown_background_position_x?Number(values.countdown_background_position_x):50;
+  values.countdown_background_position_y=values.countdown_background_position_y?Number(values.countdown_background_position_y):50;
   values.engagement_date=values.engagement_date||null;
   values.wedding_date=values.wedding_date||null;
   values.workspace_id=workspace.id;
@@ -183,6 +411,17 @@ async function renderSettings(){
   delete values.wedding_music;
   values.engagement_music_url=s.engagement_music_url||"";
   values.wedding_music_url=s.wedding_music_url||"";
+  values.countdown_background_url=s.countdown_background_url||"";
+  delete values.countdown_background;
+  const countdownFile=$("settingsForm").elements.countdown_background?.files?.[0];
+  if(countdownFile){
+   if(countdownFile.size>104857600)return toast("Ukuran foto maksimal 100 MB");
+   const safeName=countdownFile.name.replace(/[^a-zA-Z0-9.-]/g,"-");
+   const path=`${workspace.id}/countdown/background-${Date.now()}-${safeName}`;
+   const upload=await db.storage.from("wedding-assets").upload(path,countdownFile,{cacheControl:"3600",upsert:false,contentType:countdownFile.type||"image/jpeg"});
+   if(upload.error)return toast(`Gagal unggah foto countdown: ${upload.error.message}`);
+   values.countdown_background_url=db.storage.from("wedding-assets").getPublicUrl(path).data.publicUrl;
+  }
   for(const [fieldName,columnName] of [["engagement_music","engagement_music_url"],["wedding_music","wedding_music_url"]]){
    const file=$("settingsForm").elements[fieldName]?.files?.[0];
    if(file){
@@ -195,6 +434,12 @@ async function renderSettings(){
     values[columnName]=db.storage.from("wedding-assets").getPublicUrl(path).data.publicUrl;
    }
   }
+  {
+   const existing=await db.from("event_dates").select("id").eq("workspace_id",workspace.id).maybeSingle();
+   const eventPayload={workspace_id:workspace.id,engagement_date:engagementDate,wedding_date:weddingDate};
+   const eventResult=existing.data?await db.from("event_dates").update(eventPayload).eq("id",existing.data.id):await db.from("event_dates").insert(eventPayload);
+   if(eventResult.error)return toast(`Gagal menyimpan tanggal acara: ${eventResult.error.message}`);
+  }
   localStorage.setItem(`weddingSettings:${workspace.id}`,JSON.stringify(values));
   const result=await db.from("wedding_settings").upsert(values,{onConflict:"workspace_id"});
   if(result.error){
@@ -204,12 +449,6 @@ async function renderSettings(){
     toast(result.error.message);
     return;
    }
-  }
-  {
-   const existing=await db.from("event_dates").select("id").eq("workspace_id",workspace.id).maybeSingle();
-   const eventPayload={workspace_id:workspace.id,engagement_date:engagementDate,wedding_date:weddingDate};
-   const eventResult=existing.data?await db.from("event_dates").update(eventPayload).eq("id",existing.data.id):await db.from("event_dates").insert(eventPayload);
-   if(eventResult.error)return toast(eventResult.error.message);
   }
   toast("Pengaturan berhasil disimpan");
   await renderSettings();
@@ -391,12 +630,18 @@ async function renderMarriageDocuments(){
 }
 async function render(){
  if(!workspace)return;
+ if(page!=="dashboard")$("dashboardMusicToggle")?.setAttribute("hidden","");
+ $("mobileBottomNav")?.querySelectorAll("[data-page]").forEach(button=>button.classList.toggle("active",button.dataset.page===page));
  $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":page==="seserahan"?"Seserahan":tables[page]?.title;
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  const content=$("pageContent");
  if(page==="dashboard"){await renderDashboard();return}
  const def=tables[page];rows[page]=await getRows(page);
- if(page==="budget"){renderBudget(rows[page]);return}
+ if(page==="budget"){
+  const savings=await getRows("savings");
+  renderBudget(rows[page],savings);
+  return
+ }
  if(page==="tasks"){await renderTasks(rows[page]);return}
  if(page==="notes"){renderNotes(rows[page]);return}
  if(page==="seserahan"){renderSeserahan(rows[page]);return}
@@ -433,11 +678,13 @@ async function render(){
   if($("copyGuestTemplate"))$("copyGuestTemplate").onclick=()=>copyText($("guestWhatsappTemplate").value);
  }
 }
-function renderBudget(data){
+function renderBudget(data,savingsData=[]){
  const planned=data.reduce((total,row)=>total+Number(row.planned||0),0);
  const actual=data.reduce((total,row)=>total+Number(row.actual||0),0);
  const remaining=Math.max(planned-actual,0);
- $("pageContent").innerHTML=`<div class="budget-page"><div class="budget-header page-header"><div><h3>Budget planner</h3><p class="muted small">Catat estimasi, realisasi, dan status pembayaran.</p></div><button class="btn primary" id="addBudget">+ Tambah anggaran</button></div><div class="grid budget-summary"><div class="stat"><div class="stat-label">Total budget</div><div class="stat-value">${rupiah(planned)}</div><div class="budget-progress"><span style="width:${planned?Math.min(100,actual/planned*100):0}%"></span></div></div><div class="stat"><div class="stat-label">Sisa estimasi</div><div class="stat-value">${rupiah(remaining)}</div><div class="small muted">Belum digunakan</div></div><div class="stat"><div class="stat-label">Aktual spent</div><div class="stat-value">${rupiah(actual)}</div><div class="small muted">${rupiah(Math.max(planned-actual,0))} tersisa</div></div></div><div class="budget-list">${data.length?data.map(row=>`<div class="budget-row"><div class="budget-name"><strong>${escapeHtml(row.name||"-")}</strong><span>${escapeHtml(row.category||"Tanpa kategori")}</span></div><div class="budget-amount"><div><small>Estimasi</small><b>${rupiah(row.planned)}</b></div><div><small>Aktual</small><b>${rupiah(row.actual)}</b></div></div><label class="paid-control" title="Sudah dibayar"><input type="checkbox" data-paid="${row.id}" ${row.paid?"checked":""}><span>Sudah dibayar</span></label><button class="icon-btn" data-edit-budget="${row.id}" title="Edit">✎</button><button class="icon-btn danger" data-delete-budget="${row.id}" title="Hapus">🗑</button></div>`).join(""):`<div class="empty">Belum ada anggaran.</div>`}</div></div>`;
+ const savings=savingsData.reduce((total,row)=>total+Number(row.amount||0),0);
+ const savingsCount=savingsData.length;
+ $("pageContent").innerHTML=`<div class="budget-page"><div class="budget-header page-header"><div><h3>Budget planner</h3><p class="muted small">Catat estimasi, realisasi, dan status pembayaran.</p></div><button class="btn primary" id="addBudget">+ Tambah anggaran</button></div><div class="grid budget-summary"><div class="stat"><div class="stat-label">Total budget</div><div class="stat-value">${rupiah(planned)}</div><div class="budget-progress"><span style="width:${planned?Math.min(100,actual/planned*100):0}%"></span></div></div><div class="stat"><div class="stat-label">Sisa estimasi</div><div class="stat-value">${rupiah(remaining)}</div><div class="small muted">Belum digunakan</div></div><div class="stat"><div class="stat-label">Aktual spent</div><div class="stat-value">${rupiah(actual)}</div><div class="small muted">${rupiah(Math.max(planned-actual,0))} tersisa</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(savings)}</div><div class="small muted">${savingsCount} setoran tercatat</div></div></div><div class="budget-list">${data.length?data.map(row=>`<div class="budget-row"><div class="budget-name"><strong>${escapeHtml(row.name||"-")}</strong><span>${escapeHtml(row.category||"Tanpa kategori")}</span></div><div class="budget-amount"><div><small>Estimasi</small><b>${rupiah(row.planned)}</b></div><div><small>Aktual</small><b>${rupiah(row.actual)}</b></div></div><label class="paid-control" title="Sudah dibayar"><input type="checkbox" data-paid="${row.id}" ${row.paid?"checked":""}><span>Sudah dibayar</span></label><button class="icon-btn" data-edit-budget="${row.id}" title="Edit">✎</button><button class="icon-btn danger" data-delete-budget="${row.id}" title="Hapus">🗑</button></div>`).join(""):`<div class="empty">Belum ada anggaran.</div>`}</div></div>`;
  $("addBudget").onclick=()=>openForm("budget");
  $("pageContent").querySelectorAll("[data-edit-budget]").forEach(button=>button.onclick=()=>openForm("budget",data.find(row=>row.id===button.dataset.editBudget)));
  $("pageContent").querySelectorAll("[data-delete-budget]").forEach(button=>button.onclick=()=>deleteRow("budget",button.dataset.deleteBudget));
@@ -520,10 +767,42 @@ function renderSeserahan(data){
  $("pageContent").querySelectorAll("[data-delete-seserahan]").forEach(button=>button.onclick=()=>deleteRow("seserahan",button.dataset.deleteSeserahan));
 }
 function renderNotes(data){
- $("pageContent").innerHTML=`<div class="moodboard-page"><div class="moodboard-header page-header"><div><h3>Catatan & inspirasi</h3><p class="muted small">Simpan warna, referensi, dan ide yang kalian sukai.</p></div><button class="btn primary" id="addNote">+ Tambah referensi</button></div><div class="moodboard-grid">${data.length?data.map(row=>{const image=escapeHtml(row.image_url||"");const link=escapeHtml(row.url||"");const imageMarkup=image?`<img src="${image}" alt="${escapeHtml(row.name||"Referensi")}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'moodboard-placeholder'}))">`:`<div class="moodboard-placeholder"></div>`;const media=link?`<a class="moodboard-image" href="${link}" target="_blank" rel="noopener noreferrer">${imageMarkup}</a>`:`<div class="moodboard-image">${imageMarkup}</div>`;return `<article class="moodboard-card">${media}<div class="moodboard-copy"><small>${escapeHtml(row.category||"Inspirasi")}</small><strong>${escapeHtml(row.name||"Tanpa judul")}</strong>${row.notes?`<p>${escapeHtml(row.notes)}</p>`:""}<span class="moodboard-actions"><button type="button" data-edit-note="${row.id}" title="Edit">✎</button><button type="button" data-delete-note="${row.id}" title="Hapus">🗑</button></span></div></article>`}).join(""):`<div class="empty">Belum ada referensi.</div>`}</div></div>`;
+ $("pageContent").innerHTML=`<div class="moodboard-page"><div class="moodboard-header page-header"><div><h3>Catatan & inspirasi</h3><p class="muted small">Simpan warna, referensi, dan ide yang kalian sukai. Geser kartu untuk mengubah urutan.</p></div><button class="btn primary" id="addNote">+ Tambah referensi</button></div><div class="moodboard-grid">${data.length?data.map(row=>{const image=escapeHtml(row.image_url||"");const link=escapeHtml(row.url||"");const imageMarkup=image?`<img src="${image}" alt="${escapeHtml(row.name||"Referensi")}" loading="lazy" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'moodboard-placeholder'}))">`:`<div class="moodboard-placeholder"></div>`;const media=link?`<a class="moodboard-image" href="${link}" target="_blank" rel="noopener noreferrer">${imageMarkup}</a>`:`<div class="moodboard-image">${imageMarkup}</div>`;return `<article class="moodboard-card" draggable="true" data-note-id="${row.id}">${media}<div class="moodboard-copy"><small>${escapeHtml(row.category||"Inspirasi")}</small><strong>${escapeHtml(row.name||"Tanpa judul")}</strong>${row.notes?`<p>${escapeHtml(row.notes)}</p>`:""}<span class="moodboard-actions"><button type="button" data-edit-note="${row.id}" title="Edit">✎</button><button type="button" data-delete-note="${row.id}" title="Hapus">🗑</button></span></div></article>`}).join(""):`<div class="empty">Belum ada referensi.</div>`}</div></div>`;
  $("addNote").onclick=()=>openForm("notes");
  $("pageContent").querySelectorAll("[data-edit-note]").forEach(button=>button.onclick=()=>openForm("notes",data.find(row=>row.id===button.dataset.editNote)));
  $("pageContent").querySelectorAll("[data-delete-note]").forEach(button=>button.onclick=()=>deleteRow("notes",button.dataset.deleteNote));
+ setupNoteDrag(data);
+}
+function setupNoteDrag(data){
+ const grid=$("pageContent").querySelector(".moodboard-grid");
+ if(!grid)return;
+ let dragged=null;
+ grid.querySelectorAll(".moodboard-card").forEach(card=>{
+  card.addEventListener("dragstart",event=>{
+   if(event.target.closest("a,button")){event.preventDefault();return}
+   dragged=card;
+   card.classList.add("dragging");
+   event.dataTransfer.effectAllowed="move";
+  });
+  card.addEventListener("dragend",()=>{card.classList.remove("dragging");dragged=null});
+ });
+ grid.addEventListener("dragover",event=>{
+  if(!dragged)return;
+  event.preventDefault();
+  const target=event.target.closest(".moodboard-card");
+  if(!target||target===dragged)return;
+  const rect=target.getBoundingClientRect();
+  const placeBefore=(event.clientX<rect.left+rect.width/2);
+  grid.insertBefore(dragged,placeBefore?target:target.nextElementSibling);
+ });
+ grid.addEventListener("drop",async event=>{
+  event.preventDefault();
+  const ids=[...grid.querySelectorAll(".moodboard-card")].map(card=>card.dataset.noteId);
+  const updates=ids.map((id,index)=>db.from("notes").update({sort_order:index}).eq("id",id));
+  const results=await Promise.all(updates);
+  if(results.some(result=>result.error))return toast(results.find(result=>result.error).error.message);
+  toast("Urutan referensi disimpan");
+ });
 }
 function renderTable(key,data){
  if(!data.length)return `<div class="empty">Belum ada data. Klik “Tambah” untuk mulai mengisi.</div>`;
@@ -538,7 +817,7 @@ function renderGuestTable(data){
   const phone=escapeHtml(row.whatsapp||"-");
   const count=row.rsvp==="Hadir"?guestCountForRow(row):"-";
   const note=row.notes?`<div class="guest-note-text">${escapeHtml(row.notes)}</div>`:'<span class="guest-note-empty">Belum ada ucapan</span>';
-  return `<tr class="guest-main-row"><td><strong class="guest-name">${escapeHtml(row.name||"-")}</strong></td><td>${escapeHtml(normalizeGuestSide(row.side)||"-")}</td><td>${escapeHtml(row.event_type||"Pernikahan")}</td><td>${escapeHtml(row.category||"Lain-lain")}</td><td>${phone}</td><td><span class="guest-rsvp ${statusClass}">${escapeHtml(status)}</span></td><td class="guest-count">${count}</td><td class="guest-note">${note}</td><td><div class="guest-actions"><button data-copy-invitation="${row.id}" title="Salin teks undangan">Salin teks</button>${row.whatsapp?`<button data-whatsapp="${row.id}" title="Kirim melalui WhatsApp">Kirim</button>`:""}<button data-edit="${row.id}" title="Edit tamu">Edit</button><button class="del" data-delete="${row.id}" title="Hapus tamu">Hapus</button></div></td></tr>`;
+  return `<tr class="guest-main-row"><td data-label="Nama tamu"><strong class="guest-name">${escapeHtml(row.name||"-")}</strong></td><td data-label="Tamu dari">${escapeHtml(normalizeGuestSide(row.side)||"-")}</td><td data-label="Jenis undangan">${escapeHtml(row.event_type||"Pernikahan")}</td><td data-label="Kategori">${escapeHtml(row.category||"Lain-lain")}</td><td data-label="WhatsApp">${phone}</td><td data-label="Konfirmasi"><span class="guest-rsvp ${statusClass}">${escapeHtml(status)}</span></td><td data-label="Hadir" class="guest-count">${count}</td><td data-label="Ucapan &amp; doa" class="guest-note">${note}</td><td data-label="Aksi"><div class="guest-actions"><button data-copy-invitation="${row.id}" title="Salin teks undangan">Salin teks</button>${row.whatsapp?`<button data-whatsapp="${row.id}" title="Kirim melalui WhatsApp">Kirim</button>`:""}<button data-edit="${row.id}" title="Edit tamu">Edit</button><button class="del" data-delete="${row.id}" title="Hapus tamu">Hapus</button></div></td></tr>`;
  }).join("")}</tbody></table></div>`;
 }
 function guestSideLabel(side){
@@ -623,7 +902,7 @@ async function buildGuestInvitationMessage(guest){
  linkUrl.search="";
  linkUrl.pathname=linkUrl.pathname.replace(/[^/]*$/, "rsvp.html");
  linkUrl.hash="";
- linkUrl.searchParams.set("v","3");
+ linkUrl.searchParams.set("v","4");
  if(guest.short_code){
   linkUrl.searchParams.set("i",guest.short_code);
  }else{
@@ -661,7 +940,7 @@ async function copyText(text){
 }
 let countdownTimer=null;
 function countdownMarkup(date,label,kind){
- if(!date)return `<div class="countdown-empty">Tanggal ${label.lower} belum ditentukan.</div>`;
+ if(!date)return `<div class="countdown-empty">Tanggal ${label} belum ditentukan.</div>`;
  return `<div class="countdown-clock" data-countdown="${date}" data-kind="${kind}"><div class="countdown-days">--</div><div class="countdown-caption">HARI LAGI</div><div class="countdown-detail">-- hari · -- jam · -- menit · -- detik</div><div class="countdown-date">${new Date(date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})}</div></div>`;
 }
 function updateCountdowns(){
@@ -673,11 +952,101 @@ function updateCountdowns(){
   days.textContent=d;detail.textContent=`${d} hari · ${h} jam · ${m} menit · ${s} detik`;
  });
 }
+ function setupDashboardMusic(url){
+  const button=$("dashboardMusicToggle");
+  if(!button)return;
+  if(!url){button.hidden=true;return}
+  let musicName="";
+  try{
+   const fileName=decodeURIComponent(new URL(url).pathname.split("/").pop()||"");
+   musicName=fileName
+    .replace(/\.(mp3|mp4|ogg|wav|m4a|mpeg)$/i,"")
+    .replace(/[_-]+/g," ")
+    .replace(/\s+/g," ")
+    .trim();
+  }catch(_error){}
+  if(!musicName)musicName="Musik pernikahan";
+  if(dashboardMusicUrl!==url||!dashboardMusicAudio){
+   if(dashboardMusicAudio)dashboardMusicAudio.pause();
+   dashboardMusicUrl=url;
+   dashboardMusicAudio=new Audio(url);
+   dashboardMusicAudio.loop=true;
+   dashboardMusicAudio.preload="auto";
+   dashboardMusicAudio.volume=.6;
+  }
+  button.hidden=false;
+   button.classList.remove("compact");
+   if(dashboardMusicCollapseTimer)clearTimeout(dashboardMusicCollapseTimer);
+   dashboardMusicCollapseTimer=setTimeout(()=>{
+    button.classList.add("compact");
+   },30000);
+  const label=$("dashboardMusicLabel");
+  label.textContent="";
+  const span=document.createElement("span");
+  span.textContent=musicName;
+  label.appendChild(span);
+  const update=()=>{
+   const playing=dashboardMusicAudio&&!dashboardMusicAudio.paused;
+   button.classList.toggle("playing",playing);
+   button.querySelector(".dashboard-music-icon").textContent=playing?"❚❚":"▶";
+   button.setAttribute("aria-label",playing?"Jeda musik":"Putar musik");
+  };
+  button.onclick=async()=>{
+   if(dashboardMusicAudio.paused){
+    try{
+     await dashboardMusicAudio.play();
+     button.classList.remove("compact");
+     if(dashboardMusicCollapseTimer)clearTimeout(dashboardMusicCollapseTimer);
+     dashboardMusicCollapseTimer=setTimeout(()=>button.classList.add("compact"),30000);
+     update();
+    }catch(_error){toast("Musik belum dapat diputar")}
+   }else{
+    dashboardMusicAudio.pause();
+    button.classList.add("compact");
+    if(dashboardMusicCollapseTimer)clearTimeout(dashboardMusicCollapseTimer);
+    update();
+   }
+  };
+  dashboardMusicAudio.onplay=update;
+  dashboardMusicAudio.onpause=update;
+  update();
+ }
 async function renderDashboard(){
  if(countdownTimer)clearInterval(countdownTimer);
- const [budget,savings,vendors,tasks,guests,eventResult]=await Promise.all([...["budget","savings","vendors","tasks","guests"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle()]);
+ const [budget,savings,vendors,tasks,guests,eventResult,settingsResult]=await Promise.all([...["budget","savings","vendors","tasks","guests"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle(),db.from("wedding_settings").select("bride_name,groom_name,engagement_music_url,wedding_music_url,countdown_background_url,countdown_background_position,countdown_background_size,countdown_background_overlay,countdown_background_height,countdown_background_position_x,countdown_background_position_y,web_theme").eq("workspace_id",workspace.id).maybeSingle()]);
  if(eventResult.error){toast(eventResult.error.message);return}
  const eventDates=eventResult.data||{};
+ applyWeddingTheme(settingsResult.data?.web_theme||"ivory");
+ let dashboardMusicUrl=settingsResult.data?.wedding_music_url||settingsResult.data?.engagement_music_url||"";
+ if(!dashboardMusicUrl){
+  try{
+   const localSettings=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}");
+   dashboardMusicUrl=localSettings.wedding_music_url||localSettings.engagement_music_url||"";
+  }catch(_error){}
+ }
+ setupDashboardMusic(dashboardMusicUrl);
+ const brideName=settingsResult.data?.bride_name||"Vira";
+ const groomName=settingsResult.data?.groom_name||"Jamal";
+ if($("mobileCoupleName"))$("mobileCoupleName").innerHTML=`${escapeHtml(brideName)} <em>&amp;</em> ${escapeHtml(groomName)}`;
+ let countdownBackground=settingsResult.data?.countdown_background_url||"";
+ let countdownPosition=settingsResult.data?.countdown_background_position||"center";
+ let countdownSize=settingsResult.data?.countdown_background_size||"cover";
+ let countdownOverlay=Number(settingsResult.data?.countdown_background_overlay??58);
+ let countdownHeight=Number(settingsResult.data?.countdown_background_height??220);
+ let countdownPositionX=Number(settingsResult.data?.countdown_background_position_x??50);
+ let countdownPositionY=Number(settingsResult.data?.countdown_background_position_y??50);
+ if(!countdownBackground){
+  try{
+   const localCountdown=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}");
+   countdownBackground=localCountdown.countdown_background_url||"";
+   countdownPosition=localCountdown.countdown_background_position||countdownPosition;
+   countdownSize=localCountdown.countdown_background_size||countdownSize;
+   countdownOverlay=Number(localCountdown.countdown_background_overlay??countdownOverlay);
+   countdownHeight=Number(localCountdown.countdown_background_height??countdownHeight);
+   countdownPositionX=Number(localCountdown.countdown_background_position_x??countdownPositionX);
+   countdownPositionY=Number(localCountdown.countdown_background_position_y??countdownPositionY);
+  }catch(_error){}
+ }
  const planned=budget.reduce((a,r)=>a+Number(r.planned||0),0),spent=budget.reduce((a,r)=>a+Number(r.actual||0),0),saved=savings.reduce((a,r)=>a+Number(r.amount||0),0),done=tasks.filter(r=>r.status==="Selesai").length;
  const guestCount=guests.reduce((total,r)=>total+guestCountForRow(r),0);
  const pct=tasks.length?Math.round(done/tasks.length*100):0;
@@ -692,7 +1061,9 @@ async function renderDashboard(){
   const assigneeClass=assignee==="Jamal"?"jamal":assignee==="Vira"?"vira":"both";
   return `<button class="deadline-row" onclick="page='tasks';render()"><span class="deadline-date ${status.className}"><strong>${deadline.toLocaleDateString("id-ID",{day:"2-digit"})}</strong><small>${deadline.toLocaleDateString("id-ID",{month:"short"}).toUpperCase()}</small></span><span class="deadline-info"><strong>${escapeHtml(task.name||"-")}</strong><span>${escapeHtml(task.category||"Umum")}<b class="deadline-status ${status.className}">${status.label}</b></span></span><span class="task-assignee ${assigneeClass}">${escapeHtml(assigneeLabel)}</span></button>`;
  }).join(""):`<div class="deadline-empty">Tidak ada deadline mendatang.</div>`;
- $("pageContent").innerHTML=`<div class="countdown-heading"><div><p class="eyebrow">COUNTDOWN TO VIRA &amp; JAMAL'S SPECIAL DAYS</p><h3>Menuju hari istimewa Vira &amp; Jamal</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-title">Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-title">Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
+ countdownHeight=Math.min(400,Math.max(160,countdownHeight));
+ const countdownStyle=`style="--countdown-height:${countdownHeight}px${countdownBackground?`;--countdown-background:url('${escapeHtml(countdownBackground).replace(/'/g,"%27")}');--countdown-position:${countdownPositionX}% ${countdownPositionY}%;--countdown-size:${escapeHtml(countdownSize)};--countdown-overlay:${Math.min(85,Math.max(0,countdownOverlay))/100}`:""}"`;
+ $("pageContent").innerHTML=`<div class="countdown-heading countdown-with-background ${countdownBackground?"has-background":""}" ${countdownStyle}><div><h3>Menuju hari istimewa ${escapeHtml(brideName)} &amp; ${escapeHtml(groomName)} ♡</h3><p class="muted small">Setiap hari adalah satu langkah menuju cerita baru.</p></div></div><div class="grid countdown-grid"><div class="countdown-card engagement"><div class="countdown-title"><span class="countdown-title-icon">&#128197;</span>Hari Tunangan</div>${countdownMarkup(eventDates.engagement_date,"tunangan","engagement")}</div><div class="countdown-card wedding"><div class="countdown-title"><span class="countdown-title-icon">&#128141;</span>Hari Pernikahan</div>${countdownMarkup(eventDates.wedding_date,"pernikahan","wedding")}</div></div>
  <div class="grid stats"><div class="stat"><div class="stat-label">Total anggaran</div><div class="stat-value">${rupiah(planned)}</div><div class="small muted">Rencana biaya</div></div><div class="stat"><div class="stat-label">Pengeluaran</div><div class="stat-value">${rupiah(spent)}</div><div class="small muted">Realisasi biaya</div></div><div class="stat"><div class="stat-label">Total tabungan</div><div class="stat-value">${rupiah(saved)}</div><div class="small muted">Akumulasi setoran</div></div><div class="stat"><div class="stat-label">Estimasi tamu</div><div class="stat-value">${guestCount}</div><div class="small muted">Orang</div></div></div>
  <div class="grid two-col"><div class="panel"><div class="section-head"><h3>Progress persiapan</h3><span class="pill">${pct}% selesai</span></div><div class="progress"><span style="width:${pct}%"></span></div><p class="muted small">${done} dari ${tasks.length} tugas telah diselesaikan.</p></div><div class="panel"><div class="section-head"><h3>Ringkasan budget</h3><span class="pill pink">Keuangan</span></div><p class="muted small">Realisasi dibandingkan anggaran.</p><h3>${rupiah(Math.max(planned-spent,0))}</h3><p class="muted small">Sisa anggaran berdasarkan data saat ini.</p><div class="progress"><span style="width:${planned?Math.min(100,spent/planned*100):0}%"></span></div></div></div>
  <div class="panel upcoming-deadlines"><div class="section-head"><div><h3>Upcoming deadlines</h3><p class="muted small">Deadline checklist yang perlu dipantau.</p></div><button class="btn soft" onclick="page='tasks';render()">Lihat checklist</button></div><div class="deadline-list">${upcomingMarkup}</div></div>
