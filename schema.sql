@@ -80,6 +80,14 @@ create table if not exists public.notes (
  created_at timestamptz default now()
 );
 alter table public.notes add column if not exists sort_order integer default 0;
+create table if not exists public.gallery (
+ id uuid primary key default gen_random_uuid(),
+ workspace_id uuid not null references public.workspaces(id) on delete cascade,
+ date date,
+ name text not null,
+ image_url text,
+ created_at timestamptz default now()
+);
 create table if not exists public.seserahan (
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null references workspaces(id) on delete cascade,
@@ -177,7 +185,7 @@ create policy "members can delete wedding assets" on storage.objects
 alter table workspaces enable row level security;
 alter table workspace_members enable row level security;
 do $$ declare t text; begin
- foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','seserahan','marriage_documents','wedding_settings'] loop
+ foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','gallery','seserahan','marriage_documents','wedding_settings'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('drop policy if exists "members can manage own workspace data" on public.%I',t);
   execute format('create policy "members can manage own workspace data" on public.%I for all to authenticated using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id))',t);
