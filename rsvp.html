@@ -6,6 +6,13 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
+  <meta name="theme-color" content="#F8F6F1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <title>Undangan Pernikahan</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -54,6 +61,9 @@
     .utility-actions button{cursor:pointer}
     .rsvp-card{margin:10px 10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:15px}
     .rsvp-card h2{font-family:"Playfair Display",Georgia,serif;font-size:15px;font-weight:500;margin:0 0 12px}
+    .rsvp-expired{text-align:center;padding:8px 4px;color:var(--muted)}
+    .rsvp-expired strong{display:block;font-family:"Playfair Display",Georgia,serif;font-size:16px;font-weight:500;color:var(--fg);margin-bottom:6px}
+    .rsvp-expired p{margin:0;font-size:10px;line-height:1.6}
     .rsvp-buttons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
     .rsvp-buttons button{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:600 11px Inter,sans-serif;cursor:pointer}
     .rsvp-buttons button.active{background:var(--beige);border-color:var(--gold);box-shadow:0 0 0 2px rgba(183,155,118,.12)}
@@ -166,6 +176,18 @@
     let selectedRsvp="",guestData=null,eventData=null,settingsData=null;
     let invitationCountdownTimer=null;
     let invitationMusicCollapseTimer=null;
+
+    function applyRsvpDeadline(dateValue){
+      if(!dateValue)return;
+      const eventDate=new Date(dateValue+"T23:59:59");
+      if(Number.isNaN(eventDate.getTime()))return;
+      eventDate.setDate(eventDate.getDate()+3);
+      if(Date.now()<=eventDate.getTime())return;
+      const rsvpCard=document.querySelector(".rsvp-card");
+      if(!rsvpCard)return;
+      rsvpCard.innerHTML=`<h2>Konfirmasi kehadiran</h2><div class="rsvp-expired"><strong>Masa konfirmasi telah berakhir</strong><p>Konfirmasi kehadiran hanya dapat dilakukan sampai H+3 hari acara.</p></div>`;
+      rsvpCard.dataset.closed="true";
+    }
 
     function updateInvitationCountdown(dateValue,timeValue){
       if(invitationCountdownTimer){clearInterval(invitationCountdownTimer);invitationCountdownTimer=null}
@@ -383,6 +405,7 @@
       document.getElementById("guestWishName").value="";
       if(guestData.notes)document.getElementById("guestNote").value=guestData.notes;
       if(guestData.rsvp==="Hadir"||guestData.rsvp==="Tidak hadir")document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
+      applyRsvpDeadline(date);
       await loadWishes();
     }
     function selectRsvp(value){
@@ -397,6 +420,10 @@
     document.getElementById("wishPrev").onclick=()=>{wishPage--;renderWishes()};
     document.getElementById("wishNext").onclick=()=>{wishPage++;renderWishes()};
     document.getElementById("submitRsvp").onclick=async()=>{
+      if(document.querySelector(".rsvp-card")?.dataset.closed==="true"){
+        document.getElementById("message").textContent="Masa konfirmasi kehadiran telah berakhir.";
+        return;
+      }
       if(!selectedRsvp){document.getElementById("message").textContent="Pilih konfirmasi kehadiran terlebih dahulu.";return}
       const guestName=document.getElementById("guestWishName").value.trim();
       if(!guestName){document.getElementById("message").textContent="Isi nama tamu terlebih dahulu.";document.getElementById("guestWishName").focus();return}
@@ -405,16 +432,29 @@
       let result=await db.rpc("submit_guest_rsvp_with_wish",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count,guest_name:guestName,guest_note:note});
       if(result.error)result=await db.rpc("submit_guest_rsvp_with_note",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count,guest_note:note});
       if(result.error)result=await db.rpc("submit_guest_rsvp",{wid:workspaceId,gid:guestId,answer:selectedRsvp,guest_count:count});
-      if(!result.error){
+      if(!result.error&&result.data!==false){
        document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
        document.getElementById("message").textContent=selectedRsvp==="Hadir"?"Terima kasih atas konfirmasinya. Sampai jumpa di hari bahagia kami!":"Konfirmasi berhasil disimpan. Terima kasih.";
        wishPage=1;
        await loadWishes();
       }else{
+       if(!result.error&&result.data===false){
+        document.getElementById("message").textContent="Masa konfirmasi kehadiran telah berakhir.";
+        const submittedEventDate=invitationEvent==="Tunangan"
+          ?(eventData.engagement_date||settingsData.engagement_date||"")
+          :(settingsData.wedding_date||eventData.wedding_date||"");
+        applyRsvpDeadline(submittedEventDate);
+        return;
+       }
        document.getElementById("message").textContent="Gagal menyimpan konfirmasi.";
       }
     };
     loadInvitation();
+    if("serviceWorker" in navigator){
+      window.addEventListener("load",()=>{
+        navigator.serviceWorker.register("./sw.js").catch(()=>{});
+      });
+    }
   </script>
 </body>
 </html>
