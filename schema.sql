@@ -79,6 +79,7 @@ create table if not exists public.notes (
  name text not null, category text, url text, image_url text, notes text,
  created_at timestamptz default now()
 );
+alter table public.notes add column if not exists sort_order integer default 0;
 create table if not exists public.seserahan (
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null references workspaces(id) on delete cascade,
@@ -113,6 +114,14 @@ create table if not exists public.wedding_settings (
  wedding_time text,
  engagement_music_url text,
  wedding_music_url text,
+ countdown_background_url text,
+ countdown_background_position text default 'center',
+ countdown_background_size text default 'cover',
+ countdown_background_overlay integer default 58,
+ countdown_background_position_x integer default 50,
+ countdown_background_position_y integer default 50,
+ countdown_background_height integer default 220,
+ web_theme text default 'ivory',
  location text,
  map_url text,
  hashtag text,
@@ -129,6 +138,14 @@ alter table public.wedding_settings add column if not exists engagement_time tex
 alter table public.wedding_settings add column if not exists wedding_time text;
 alter table public.wedding_settings add column if not exists engagement_music_url text;
 alter table public.wedding_settings add column if not exists wedding_music_url text;
+alter table public.wedding_settings add column if not exists countdown_background_url text;
+alter table public.wedding_settings add column if not exists countdown_background_position text default 'center';
+alter table public.wedding_settings add column if not exists countdown_background_size text default 'cover';
+alter table public.wedding_settings add column if not exists countdown_background_overlay integer default 58;
+alter table public.wedding_settings add column if not exists countdown_background_position_x integer default 50;
+alter table public.wedding_settings add column if not exists countdown_background_position_y integer default 50;
+alter table public.wedding_settings add column if not exists web_theme text default 'ivory';
+alter table public.wedding_settings add column if not exists countdown_background_height integer default 220;
 
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
 values ('wedding-assets','wedding-assets',true,104857600,array['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/mp3','audio/ogg','audio/wav','audio/x-m4a','video/mp4','application/octet-stream'])
