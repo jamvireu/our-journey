@@ -66,7 +66,7 @@ async function init(){
  $("configNotice").classList.toggle("hidden",configured);
  if(!configured){$("authSubmit").disabled=true;$("authMessage").textContent="Setup Supabase diperlukan sebelum login.";return}
  const {data:{session}}=await db.auth.getSession(); if(session){user=session.user;await enterApp()}
- db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!user){user=session.user;await enterApp()}else if(!session&&user){user=null;$("app").classList.add("hidden");$("authScreen").classList.remove("hidden")}});
+ db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!user){user=session.user;await enterApp()}else if(!session&&user){user=null;$("app").classList.add("hidden");$("authScreen").classList.remove("hidden");$("mobileBottomNav").classList.add("hidden")}});
 }
 $("toggleAuth").onclick=()=>{authMode=authMode==="login"?"signup":"login";$("authSubmit").textContent=authMode==="login"?"Masuk":"Buat akun";$("toggleAuth").textContent=authMode==="login"?"Belum punya akun? Daftar":"Sudah punya akun? Masuk"};
 $("authForm").onsubmit=async e=>{e.preventDefault();const email=$("email").value,password=$("password").value;$("authMessage").textContent="Memproses...";
@@ -102,6 +102,7 @@ $("inviteBtn").onclick=showInvite;
 $("modalClose").onclick=()=>$("modal").classList.add("hidden");
 async function enterApp(){
  $("authScreen").classList.add("hidden");$("app").classList.remove("hidden");$("userEmail").textContent=user.email;
+ $("mobileBottomNav").classList.remove("hidden");
  await loadWorkspace();render();
 }
 async function loadWorkspace(){
