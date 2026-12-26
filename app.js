@@ -656,6 +656,7 @@ async function render(){
  content.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRow(page,b.dataset.delete));
  content.querySelectorAll("[data-whatsapp]").forEach(b=>b.onclick=()=>sendGuestWhatsApp(rows[page].find(r=>r.id===b.dataset.whatsapp)));
  content.querySelectorAll("[data-copy-invitation]").forEach(b=>b.onclick=()=>copyGuestInvitation(rows[page].find(r=>r.id===b.dataset.copyInvitation)));
+ content.querySelectorAll("[data-copy-link]").forEach(b=>b.onclick=()=>copyGuestInvitationLink(rows[page].find(r=>r.id===b.dataset.copyLink)));
  content.querySelectorAll("[data-toggle]").forEach(b=>b.onchange=()=>toggleTask(b.dataset.toggle,b.checked));
  content.querySelectorAll("[data-guest-filter]").forEach(b=>b.onclick=()=>{guestFilter=b.dataset.guestFilter;render()});
  if(page==="guests"&&$("guestSearch")){
@@ -668,6 +669,7 @@ async function render(){
    section?.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRow("guests",b.dataset.delete));
    section?.querySelectorAll("[data-whatsapp]").forEach(b=>b.onclick=()=>sendGuestWhatsApp((rows.guests||[]).find(r=>r.id===b.dataset.whatsapp)));
    section?.querySelectorAll("[data-copy-invitation]").forEach(b=>b.onclick=()=>copyGuestInvitation((rows.guests||[]).find(r=>r.id===b.dataset.copyInvitation)));
+   section?.querySelectorAll("[data-copy-link]").forEach(b=>b.onclick=()=>copyGuestInvitationLink((rows.guests||[]).find(r=>r.id===b.dataset.copyLink)));
    if(clearButton)clearButton.hidden=!guestSearch;
   };
   searchInput.oninput=e=>{guestSearch=e.target.value;updateGuestTable()};
@@ -817,7 +819,7 @@ function renderGuestTable(data){
   const phone=escapeHtml(row.whatsapp||"-");
   const count=row.rsvp==="Hadir"?guestCountForRow(row):"-";
   const note=row.notes?`<div class="guest-note-text">${escapeHtml(row.notes)}</div>`:'<span class="guest-note-empty">Belum ada ucapan</span>';
-  return `<tr class="guest-main-row"><td data-label="Nama tamu"><strong class="guest-name">${escapeHtml(row.name||"-")}</strong></td><td data-label="Tamu dari">${escapeHtml(normalizeGuestSide(row.side)||"-")}</td><td data-label="Jenis undangan">${escapeHtml(row.event_type||"Pernikahan")}</td><td data-label="Kategori">${escapeHtml(row.category||"Lain-lain")}</td><td data-label="WhatsApp">${phone}</td><td data-label="Konfirmasi"><span class="guest-rsvp ${statusClass}">${escapeHtml(status)}</span></td><td data-label="Hadir" class="guest-count">${count}</td><td data-label="Ucapan &amp; doa" class="guest-note">${note}</td><td data-label="Aksi"><div class="guest-actions"><button data-copy-invitation="${row.id}" title="Salin teks undangan">Salin teks</button>${row.whatsapp?`<button data-whatsapp="${row.id}" title="Kirim melalui WhatsApp">Kirim</button>`:""}<button data-edit="${row.id}" title="Edit tamu">Edit</button><button class="del" data-delete="${row.id}" title="Hapus tamu">Hapus</button></div></td></tr>`;
+  return `<tr class="guest-main-row"><td data-label="Nama tamu"><strong class="guest-name">${escapeHtml(row.name||"-")}</strong></td><td data-label="Tamu dari">${escapeHtml(normalizeGuestSide(row.side)||"-")}</td><td data-label="Jenis undangan">${escapeHtml(row.event_type||"Pernikahan")}</td><td data-label="Kategori">${escapeHtml(row.category||"Lain-lain")}</td><td data-label="WhatsApp">${phone}</td><td data-label="Konfirmasi"><span class="guest-rsvp ${statusClass}">${escapeHtml(status)}</span></td><td data-label="Hadir" class="guest-count">${count}</td><td data-label="Ucapan &amp; doa" class="guest-note">${note}</td><td data-label="Aksi"><div class="guest-actions"><button data-copy-invitation="${row.id}" title="Salin teks undangan">Salin teks</button><button data-copy-link="${row.id}" title="Salin link undangan">Salin link</button>${row.whatsapp?`<button data-whatsapp="${row.id}" title="Kirim melalui WhatsApp">Kirim</button>`:""}<button data-edit="${row.id}" title="Edit tamu">Edit</button><button class="del" data-delete="${row.id}" title="Hapus tamu">Hapus</button></div></td></tr>`;
  }).join("")}</tbody></table></div>`;
 }
 function guestSideLabel(side){
@@ -921,6 +923,26 @@ async function buildGuestInvitationMessage(guest){
 async function copyGuestInvitation(guest){
   if(!guest)return;
   await copyText(await buildGuestInvitationMessage(guest));
+}
+function buildGuestInvitationLink(guest){
+  if(!guest)return "";
+  const linkUrl=new URL(location.href);
+  linkUrl.search="";
+  linkUrl.pathname=linkUrl.pathname.replace(/[^/]*$/, "rsvp.html");
+  linkUrl.hash="";
+  linkUrl.searchParams.set("v","4");
+  if(guest.short_code){
+   linkUrl.searchParams.set("i",guest.short_code);
+  }else{
+   linkUrl.searchParams.set("workspace",workspace.id);
+   linkUrl.searchParams.set("guest",guest.id);
+   linkUrl.searchParams.set("event",guest.event_type||"Pernikahan");
+  }
+  return linkUrl.toString();
+}
+async function copyGuestInvitationLink(guest){
+  if(!guest)return;
+  await copyText(buildGuestInvitationLink(guest));
 }
 async function copyText(text){
   try{
