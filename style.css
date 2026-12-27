@@ -161,7 +161,8 @@ footer span{color:var(--gold-ink)}
 .dashboard-gallery-slide figcaption{position:absolute;left:20px;bottom:20px;max-width:min(320px,62%);display:grid;gap:2px;padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--bg);text-shadow:0 1px 4px rgba(69,72,63,.72)}
 .dashboard-gallery-slide figcaption strong{font-family:var(--serif);font-size:15px;line-height:1.1;font-weight:400}
 .dashboard-gallery-slide figcaption span{font-size:9px;line-height:1.2}
-.gallery-nav{position:absolute;top:50%;width:42px;height:42px;transform:translateY(-50%);border:1px solid rgba(253,252,249,.55);border-radius:50%;background:rgba(69,72,63,.28);backdrop-filter:blur(6px);color:var(--bg);font-size:28px;line-height:36px}
+.gallery-nav{position:absolute;top:50%;width:42px;height:42px;transform:translateY(-50%) scale(.92);border:1px solid rgba(253,252,249,.55);border-radius:50%;background:rgba(69,72,63,.28);backdrop-filter:blur(6px);color:var(--bg);font-size:28px;line-height:36px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease,transform .25s ease}
+.dashboard-gallery-track.gallery-controls-visible .gallery-nav{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(-50%) scale(1)}
 .gallery-nav.prev{left:14px}.gallery-nav.next{right:14px}
 .gallery-dots{position:absolute;right:18px;bottom:14px;display:flex;gap:6px}
 .gallery-dots button{width:8px;height:8px;border:0;border-radius:50%;padding:0;background:rgba(253,252,249,.58)}
