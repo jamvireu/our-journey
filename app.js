@@ -1021,6 +1021,25 @@ function setupDashboardGallery(){
  if(!slides.length)return;
  applyGalleryOrientation(slides);
  gallerySlideIndex=0;
+ const track=document.querySelector(".dashboard-gallery-track");
+ let navigationHideTimer=null;
+ const showGalleryNavigation=()=>{
+  if(!track||slides.length<2)return;
+  track.classList.add("gallery-controls-visible");
+  clearTimeout(navigationHideTimer);
+  navigationHideTimer=setTimeout(()=>{
+   track.classList.remove("gallery-controls-visible");
+  },2500);
+ };
+ if(track&&slides.length>1){
+  track.addEventListener("mouseenter",showGalleryNavigation);
+  track.addEventListener("mousemove",showGalleryNavigation);
+  track.addEventListener("pointerdown",showGalleryNavigation);
+  track.addEventListener("mouseleave",()=>{
+   clearTimeout(navigationHideTimer);
+   track.classList.remove("gallery-controls-visible");
+  });
+ }
  const showSlide=index=>{
   gallerySlideIndex=(index+slides.length)%slides.length;
   slides.forEach((slide,i)=>slide.classList.toggle("active",i===gallerySlideIndex));
