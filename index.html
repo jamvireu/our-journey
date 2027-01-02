@@ -33,12 +33,18 @@
         <h1>Vira <em>&amp;</em> Jamal</h1>
         <p class="muted">Setiap hari istimewa dimulai dari satu langkah bersama.</p>
         <div id="configNotice" class="notice hidden">Lengkapi URL dan anon key Supabase di <code>app.js</code> terlebih dahulu.</div>
+        <button type="button" class="google-auth-btn" id="googleAuthBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.2c0-.74-.07-1.45-.19-2.14H12v4.05h5.24a4.48 4.48 0 0 1-1.94 2.94v2.55h3.14c1.84-1.69 2.91-4.18 2.91-7.4Z"/><path fill="#34A853" d="M12 21.75c2.63 0 4.84-.87 6.44-2.35l-3.14-2.55c-.87.58-1.98.93-3.3.93-2.53 0-4.68-1.71-5.45-4.01H3.3v2.63A9.75 9.75 0 0 0 12 21.75Z"/><path fill="#FBBC05" d="M6.55 13.77A5.86 5.86 0 0 1 6.24 12c0-.61.11-1.21.31-1.77V7.6H3.3A9.75 9.75 0 0 0 2.25 12c0 1.58.38 3.07 1.05 4.4l3.25-2.63Z"/><path fill="#EA4335" d="M12 6.22c1.43 0 2.71.49 3.72 1.45l2.79-2.79A9.38 9.38 0 0 0 12 2.25a9.75 9.75 0 0 0-8.7 5.35l3.25 2.63C7.32 7.93 9.47 6.22 12 6.22Z"/></svg>
+          <span id="googleAuthLabel">Masuk dengan Google</span>
+        </button>
+        <div class="auth-divider"><span>atau dengan email</span></div>
         <form id="authForm">
           <label>Email<input id="email" type="email" placeholder="nama@email.com" required></label>
           <label>Password<input id="password" type="password" minlength="6" placeholder="Minimal 6 karakter" required></label>
           <button class="btn primary full" id="authSubmit">Masuk</button>
         </form>
-        <button class="text-btn" id="toggleAuth">Belum punya akun? Daftar</button>
+        <button type="button" class="forgot-password text-btn" id="forgotPasswordBtn">Lupa password?</button>
+        <div class="auth-footer"><span id="authFooterText">Belum punya akun?</span><button class="text-btn" id="toggleAuth">Daftar gratis</button></div>
         <p id="authMessage" class="form-message"></p>
       </section>
     </div>
@@ -46,9 +52,7 @@
 
   <div id="app" class="app hidden">
     <aside class="sidebar">
-      <button type="button" class="mobile-sidebar-close" id="mobileSidebarClose" aria-label="Tutup menu">&times;</button>
       <div class="side-brand"><p class="brand-name">Vira <em>&amp;</em> Jamal</p><p class="brand-sub">Wedding Journey</p></div>
-      <div class="workspace" id="workspaceName">Vira &amp; Jamal</div>
       <nav id="nav">
         <button class="nav-item active" data-page="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></button>
         <p class="nav-group">Perencanaan</p>
@@ -66,15 +70,23 @@
         <button class="nav-item" data-page="gallery"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>Galeri</span></button>
         <button class="nav-item" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.4.5.68.91.78H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></svg><span>Pengaturan</span></button>
       </nav>
-      <div class="side-bottom"><p class="side-quote">&ldquo;Two hearts, one plan.&rdquo;</p><div id="userEmail" class="muted small"></div><button id="logout" class="btn ghost full">Keluar</button></div>
+      <div class="side-bottom">
+        <p class="side-quote">&ldquo;Two hearts, one plan.&rdquo;</p>
+        <div id="userEmail" class="muted small"></div>
+        <button id="logout" class="btn ghost full">Keluar</button>
+      </div>
     </aside>
 
     <main class="main">
       <header class="topbar">
         <h2 id="pageTitle">Dashboard</h2>
         <div class="mobile-brand"><div><strong id="mobileCoupleName">Vira <em>&amp;</em> Jamal</strong><span id="mobileJourneyLabel">OUR ENGAGEMENT JOURNEY</span></div></div>
-        <div class="top-actions"><span class="muted small"><span class="online-dot"></span>Tersimpan online</span><button id="inviteBtn" class="btn soft">Undang pasangan</button></div>
-        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Buka menu"><span></span><span></span><span></span></button>
+        <div class="top-actions">
+          <button type="button" class="notification-bell" id="notificationBell" aria-label="Buka notifikasi">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+            <span class="notification-dot hidden" id="notificationDot"></span>
+          </button>
+        </div>
       </header>
       <section id="workspaceSetup" class="panel hidden"></section>
       <section id="pageContent"></section>
@@ -88,10 +100,67 @@
   </button>
   <nav class="mobile-bottom-nav hidden" id="mobileBottomNav" aria-label="Navigasi utama">
     <button type="button" class="active" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg><span>Beranda</span></button>
-    <button type="button" data-page="tasks"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18"/><path d="m8 14 2 2 5-5"/></svg><span>Checklist</span></button>
+    <button type="button" data-page="tasks"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="m8 14 2 2 5-5"/></svg><span>Checklist</span></button>
     <button type="button" data-page="notes"><svg viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg><span>Catatan</span></button>
     <button type="button" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.4.5.68.91.78H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></svg><span>Pengaturan</span></button>
+    <button type="button" id="mobileMenuFooterBtn" aria-label="Buka menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
   </nav>
+  <section class="notification-panel" id="notificationPanel" aria-label="Pusat notifikasi" aria-hidden="true">
+    <div class="notification-head">
+      <div><h2>Notifikasi</h2><p id="notificationSubtitle">Pengingat perjalanan kalian</p></div>
+      <button type="button" id="markAllReadBtn">Tandai semua dibaca</button>
+    </div>
+    <div class="notification-tabs">
+      <button type="button" class="active" data-notification-filter="all">Semua</button>
+      <button type="button" data-notification-filter="unread">Belum dibaca</button>
+      <button type="button" data-notification-filter="activity">Recent activity</button>
+    </div>
+    <div class="notification-list" id="notificationList"></div>
+    <button type="button" class="notification-push-btn" id="notificationPushBtn">
+      <span class="notification-push-icon" aria-hidden="true">H-7</span>
+      <span><strong>Aktifkan pengingat PWA</strong><small>DP dan perubahan jadwal</small></span>
+      <b>Aktifkan</b>
+    </button>
+  </section>
+  <button type="button" class="notification-backdrop" id="notificationBackdrop" aria-label="Tutup notifikasi"></button>
+  <section class="mobile-menu-sheet" id="mobileMenuSheet" aria-label="Menu lainnya" aria-hidden="true">
+    <div class="mobile-menu-header">
+      <div><h2>Menu lainnya</h2><p>Pilih perencanaan pernikahanmu</p></div>
+      <button type="button" id="mobileMenuDashboardBtn" class="mobile-menu-dashboard">Kembali ke Dashboard</button>
+    </div>
+    <div class="mobile-menu-scroll">
+      <h3>PERENCANAAN</h3>
+      <div class="mobile-menu-grid planning">
+        <button type="button" data-mobile-page="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><span>Budget Planner</span><span class="menu-notification-badge hidden" data-menu-badge="budget"></span></button>
+        <button type="button" data-mobile-page="savings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg><span>Tabungan</span></button>
+        <button type="button" data-mobile-page="vendors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg><span>Vendor</span><span class="menu-notification-badge hidden" data-menu-badge="vendors"></span></button>
+        <button type="button" data-mobile-page="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Checklist</span><span class="menu-notification-badge hidden" data-menu-badge="tasks"></span></button>
+      </div>
+      <h3>HARI ISTIMEWA</h3>
+      <div class="mobile-menu-grid occasion">
+        <button type="button" data-mobile-page="guests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Daftar Tamu</span><span class="menu-notification-badge hidden" data-menu-badge="guests"></span></button>
+        <button type="button" data-mobile-page="timeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg><span>Timeline</span></button>
+        <button type="button" data-mobile-page="seserahan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13"/><path d="M3 12h18"/><path d="M7.5 8C5.5 8 5 6.5 5 5.5a2.5 2.5 0 0 1 5 0c0 2-2.5 2.5-2.5 2.5Z"/><path d="M16.5 8C18.5 8 19 6.5 19 5.5a2.5 2.5 0 0 0-5 0c0 2 2.5 2.5 2.5 2.5Z"/></svg><span>Seserahan</span></button>
+        <button type="button" data-mobile-page="marriage-docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg><span>Berkas Nikah</span></button>
+      </div>
+      <h3>LAINNYA</h3>
+      <div class="mobile-menu-grid others">
+        <button type="button" data-mobile-page="notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"/><path d="M15 3v6h6"/></svg><span>Catatan &amp; Inspirasi</span></button>
+        <button type="button" data-mobile-page="gallery"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>Galeri</span></button>
+        <button type="button" data-mobile-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.4.5.68.91.78H21a2 2 0 1 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15Z"/></svg><span>Pengaturan</span></button>
+      </div>
+      <div class="mobile-menu-pwa-card">
+        <h3>Pasang aplikasi di layar utama</h3>
+        <p>Terbuka layar penuh seperti aplikasi, tanpa perlu ke Play Store.</p>
+        <button type="button" id="mobileInstallBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Pasang aplikasi</span></button>
+      </div>
+      <div class="mobile-menu-account-row">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+        <div><strong id="mobileAccountName">jamvireu</strong><span id="mobileAccountEmail">jamvireu@gmail.com</span></div>
+        <button type="button" id="mobileLogoutBtn">Keluar</button>
+      </div>
+    </div>
+  </section>
   <div id="modal" class="modal hidden"><div class="modal-card"><button class="modal-close" id="modalClose">Tutup</button><h3 id="modalTitle">Tambah data</h3><form id="dataForm"></form></div></div>
   <div id="toast" class="toast"></div>
   <script src="app.js?v=20261225-feed-drag"></script>
