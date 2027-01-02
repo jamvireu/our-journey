@@ -403,7 +403,7 @@
       if(guestData.rsvp==="Hadir"||guestData.rsvp==="Tidak hadir")selectRsvp(guestData.rsvp);
       if(guestData.count&&Number(guestData.count)>0)document.getElementById("attendeeCount").value=Number(guestData.count);
       document.getElementById("guestWishName").value="";
-      if(guestData.notes)document.getElementById("guestNote").value=guestData.notes;
+      document.getElementById("guestNote").value="";
       if(guestData.rsvp==="Hadir"||guestData.rsvp==="Tidak hadir")document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
       applyRsvpDeadline(date);
       await loadWishes();
@@ -435,6 +435,16 @@
       if(!result.error&&result.data!==false){
        document.getElementById("submitRsvp").textContent="Perbarui konfirmasi";
        document.getElementById("message").textContent=selectedRsvp==="Hadir"?"Terima kasih atas konfirmasinya. Sampai jumpa di hari bahagia kami!":"Konfirmasi berhasil disimpan. Terima kasih.";
+       document.getElementById("guestWishName").value="";
+       document.getElementById("guestNote").value="";
+       const timestamp=String(Date.now());
+       localStorage.setItem("wedding-rsvp:last-change",timestamp);
+       localStorage.setItem(`wedding-rsvp:${workspaceId}`,timestamp);
+       if("BroadcastChannel" in window){
+        const channel=new BroadcastChannel(`wedding-rsvp:${workspaceId}`);
+        channel.postMessage({type:"rsvp-updated",timestamp});
+        channel.close();
+       }
        wishPage=1;
        await loadWishes();
       }else{
