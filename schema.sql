@@ -68,6 +68,7 @@ alter table public.guests add column if not exists category text;
 alter table public.guests add column if not exists whatsapp text;
 alter table public.guests add column if not exists event_type text default 'Pernikahan';
 alter table public.guests add column if not exists short_code text;
+alter table public.guests add column if not exists wish_name text;
 create unique index if not exists guests_short_code_uidx on public.guests(short_code) where short_code is not null;
 create table if not exists public.timeline (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references workspaces(id) on delete cascade,
@@ -112,6 +113,14 @@ create table if not exists public.marriage_documents (
 alter table public.marriage_documents add column if not exists owner text;
 alter table public.marriage_documents add column if not exists description text;
 alter table public.marriage_documents add column if not exists done boolean default false;
+create table if not exists public.activity_logs (
+id uuid primary key default gen_random_uuid(),
+workspace_id uuid not null references public.workspaces(id) on delete cascade,
+role_name text,
+action text not null,
+label text,
+created_at timestamptz default now()
+);
 create table if not exists public.wedding_settings (
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null unique references public.workspaces(id) on delete cascade,
@@ -185,7 +194,7 @@ create policy "members can delete wedding assets" on storage.objects
 alter table workspaces enable row level security;
 alter table workspace_members enable row level security;
 do $$ declare t text; begin
- foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','gallery','seserahan','marriage_documents','wedding_settings'] loop
+ foreach t in array array['budget','savings','vendors','tasks','task_category_order','guests','timeline','notes','gallery','seserahan','marriage_documents','activity_logs','wedding_settings'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('drop policy if exists "members can manage own workspace data" on public.%I',t);
   execute format('create policy "members can manage own workspace data" on public.%I for all to authenticated using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id))',t);
@@ -309,7 +318,7 @@ begin
  update public.guests
  set rsvp=answer,
      count=guest_count,
-     name=btrim(guest_name),
+     wish_name=btrim(guest_name),
      notes=guest_note
  where workspace_id=wid and id=gid;
  return found;
@@ -342,7 +351,7 @@ returns jsonb language sql security definer set search_path=public
 as $$
  select coalesce(
   jsonb_agg(
-   jsonb_build_object('name',g.name,'notes',g.notes,'created_at',g.created_at)
+  jsonb_build_object('name',coalesce(nullif(btrim(g.wish_name),''),g.name),'notes',g.notes,'created_at',g.created_at)
    order by g.created_at desc nulls last
   ),
   '[]'::jsonb
