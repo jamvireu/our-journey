@@ -1225,7 +1225,7 @@ async function renderMarriageDocuments(){
 async function render(){
  if(!workspace)return;
  refreshNotifications();
- if(page!=="dashboard"){pauseDashboardMusic();$("dashboardMusicToggle")?.setAttribute("hidden","")}
+ if(page!=="dashboard")$("dashboardMusicToggle")?.setAttribute("hidden","");
  $("mobileBottomNav")?.querySelectorAll("[data-page]").forEach(button=>button.classList.toggle("active",button.dataset.page===page));
  $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":page==="seserahan"?"Seserahan":tables[page]?.title;
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
