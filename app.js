@@ -107,8 +107,15 @@ const tables={
 async function init(){
  $("configNotice").classList.toggle("hidden",configured);
  if(!configured){$("authSubmit").disabled=true;$("authMessage").textContent="Setup Supabase diperlukan sebelum login.";return}
- const {data:{session}}=await db.auth.getSession(); if(session){user=session.user;await enterApp()}
- db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!user){user=session.user;await enterApp()}else if(!session&&user){roleGateActive=false;$("modal").classList.add("hidden");$("modalClose").classList.remove("hidden");user=null;closeMobileSidebar();$("app").classList.add("hidden");$("authScreen").classList.remove("hidden");$("mobileBottomNav").classList.add("hidden")}});
+ try{
+  const {data:{session},error}=await db.auth.getSession();
+  if(error)throw error;
+  if(session){user=session.user;await enterApp()}
+ }catch(error){
+  console.error("Gagal memulihkan sesi:",error);
+  $("authMessage").textContent="Sesi tidak dapat dipulihkan. Coba masuk kembali.";
+ }
+ db.auth.onAuthStateChange(async(_event,session)=>{if(session&&!user){user=session.user;await enterApp()}else if(!session&&user){roleGateActive=false;$("modal").classList.add("hidden");$("modalClose").classList.remove("hidden");stopDashboardMusic();user=null;closeMobileSidebar();$("app").classList.add("hidden");$("authScreen").classList.remove("hidden");$("mobileBottomNav").classList.add("hidden")}});
 }
 $("toggleAuth").onclick=()=>{
  authMode=authMode==="login"?"signup":"login";
@@ -139,6 +146,7 @@ $("forgotPasswordBtn").onclick=async()=>{
 };
 $("logout").onclick=()=>{
  closeMobileSidebar();
+ stopDashboardMusic();
  db.auth.signOut();
 };
 $("nav").onclick=e=>{const b=e.target.closest("[data-page]");if(b){page=b.dataset.page;render()}};
@@ -249,6 +257,7 @@ $("modalClose").onclick=()=>{
 };
 $("mobileLogoutBtn").onclick=()=>{
  closeMobileSidebar();
+ stopDashboardMusic();
  db.auth.signOut();
 };
 $("mobileInstallBtn").onclick=async()=>{
@@ -547,7 +556,14 @@ async function refreshNotifications(){
 async function setupAccountRole(){
  let bride="",groom="";
  if(workspace){
-  const {data}=await db.from("wedding_settings").select("bride_name,groom_name").eq("workspace_id",workspace.id).maybeSingle();
+  let data=null;
+  try{
+   const result=await db.from("wedding_settings").select("bride_name,groom_name").eq("workspace_id",workspace.id).maybeSingle();
+   data=result.data||null;
+   if(result.error&&result.error.code!=="PGRST205"&&!result.error.message?.toLowerCase().includes("could not find"))console.error("Gagal memuat profil wedding:",result.error);
+  }catch(error){
+   console.error("Gagal memuat profil wedding:",error);
+  }
   let localSettings={};
   try{localSettings=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}")}catch(_error){localSettings={}}
   bride=(data?.bride_name||localSettings.bride_name||"").trim();
@@ -637,14 +653,24 @@ async function enterApp(){
  $("mobileAccountName").textContent=accountName;
  $("mobileAccountEmail").textContent=user.email||"";
  $("mobileBottomNav").classList.remove("hidden");
- await loadWorkspace();
- await setupAccountRole();
- await render();
- await refreshNotifications();
- setupNotificationRealtime();
+ try{
+  await loadWorkspace().catch(error=>console.error("Gagal memuat workspace:",error));
+  await setupAccountRole().catch(error=>console.error("Gagal memuat profil akun:",error));
+  await render().catch(error=>console.error("Gagal merender halaman:",error));
+ }catch(error){
+  console.error("Gagal memulihkan aplikasi:",error);
+ }
+ try{await refreshNotifications()}catch(error){console.error("Gagal memuat notifikasi:",error)}
+ try{setupNotificationRealtime()}catch(error){console.error("Gagal mengaktifkan realtime:",error)}
 }
 async function loadWorkspace(){
- const {data:members,error}=await db.from("workspace_members").select("workspace_id,workspaces(id,name,invite_code)").eq("user_id",user.id).limit(1);
+ let members=null,error=null;
+ try{
+  const result=await db.from("workspace_members").select("workspace_id,workspaces(id,name,invite_code)").eq("user_id",user.id).limit(1);
+  members=result.data;error=result.error;
+ }catch(caughtError){
+  error=caughtError;
+ }
  if(error){toast("Database belum siap. Jalankan schema.sql.");return}
  workspace=members?.[0]?.workspaces||null;
  if(!workspace){
@@ -1199,12 +1225,20 @@ async function renderMarriageDocuments(){
 async function render(){
  if(!workspace)return;
  refreshNotifications();
- if(page!=="dashboard")$("dashboardMusicToggle")?.setAttribute("hidden","");
+ if(page!=="dashboard"){pauseDashboardMusic();$("dashboardMusicToggle")?.setAttribute("hidden","")}
  $("mobileBottomNav")?.querySelectorAll("[data-page]").forEach(button=>button.classList.toggle("active",button.dataset.page===page));
  $("pageTitle").textContent=page==="dashboard"?"Dashboard":page==="settings"?"Pengaturan":page==="seserahan"?"Seserahan":tables[page]?.title;
  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  const content=$("pageContent");
- if(page==="dashboard"){await renderDashboard();return}
+ if(page==="dashboard"){
+  try{
+   await renderDashboard();
+  }catch(error){
+   console.error("Gagal render dashboard:",error);
+   content.innerHTML=`<div class="panel empty">Dashboard belum dapat dimuat.<br><span class="small">Coba refresh halaman atau periksa koneksi database.</span></div>`;
+  }
+  return
+ }
  const def=tables[page];rows[page]=await getRows(page);
  if(page==="budget"){
   const savings=await getRows("savings");
@@ -1650,7 +1684,7 @@ function setupDashboardGallery(){
  function setupDashboardMusic(url){
   const button=$("dashboardMusicToggle");
   if(!button)return;
-  if(!url){button.hidden=true;return}
+  if(!url){stopDashboardMusic();button.hidden=true;return}
   let musicName="";
   try{
    const fileName=decodeURIComponent(new URL(url).pathname.split("/").pop()||"");
@@ -1706,10 +1740,33 @@ function setupDashboardGallery(){
   dashboardMusicAudio.onpause=update;
   update();
  }
+ function pauseDashboardMusic(){
+  if(dashboardMusicAudio&&!dashboardMusicAudio.paused)dashboardMusicAudio.pause();
+  if(dashboardMusicCollapseTimer)clearTimeout(dashboardMusicCollapseTimer);
+ }
+ function stopDashboardMusic(){
+  pauseDashboardMusic();
+  if(dashboardMusicAudio){
+   dashboardMusicAudio.currentTime=0;
+   dashboardMusicAudio.src="";
+   dashboardMusicAudio=null;
+  }
+  dashboardMusicUrl="";
+  const button=$("dashboardMusicToggle");
+  if(button){
+   button.hidden=true;
+   button.classList.remove("playing","compact");
+  }
+ }
 async function renderDashboard(){
  if(countdownTimer)clearInterval(countdownTimer);
  if(galleryTimer)clearInterval(galleryTimer);
- const [budget,savings,vendors,tasks,guests,gallery,eventResult,settingsResult]=await Promise.all([...["budget","savings","vendors","tasks","guests","gallery"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle(),db.from("wedding_settings").select("bride_name,groom_name,guest_estimate,engagement_music_url,wedding_music_url,countdown_background_url,countdown_background_position,countdown_background_size,countdown_background_overlay,countdown_background_height,countdown_background_position_x,countdown_background_position_y,web_theme").eq("workspace_id",workspace.id).maybeSingle()]);
+ let budget=[],savings=[],vendors=[],tasks=[],guests=[],gallery=[],eventResult={data:{}},settingsResult={data:{}};
+ try{
+  [budget,savings,vendors,tasks,guests,gallery,eventResult,settingsResult]=await Promise.all([...["budget","savings","vendors","tasks","guests","gallery"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle(),db.from("wedding_settings").select("bride_name,groom_name,guest_estimate,engagement_music_url,wedding_music_url,countdown_background_url,countdown_background_position,countdown_background_size,countdown_background_overlay,countdown_background_height,countdown_background_position_x,countdown_background_position_y,web_theme").eq("workspace_id",workspace.id).maybeSingle()]);
+ }catch(error){
+  console.error("Gagal memuat data dashboard:",error);
+ }
  const eventTableMissing=eventResult.error&&(eventResult.error.code==="PGRST205"||eventResult.error.message?.toLowerCase().includes("could not find"));
  if(eventResult.error&&!eventTableMissing){toast(eventResult.error.message)}
  const eventDates=eventResult.data||{};
