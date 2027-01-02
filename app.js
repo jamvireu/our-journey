@@ -1710,19 +1710,20 @@ async function renderDashboard(){
  if(countdownTimer)clearInterval(countdownTimer);
  if(galleryTimer)clearInterval(galleryTimer);
  const [budget,savings,vendors,tasks,guests,gallery,eventResult,settingsResult]=await Promise.all([...["budget","savings","vendors","tasks","guests","gallery"].map(getRows),db.from("event_dates").select("*").eq("workspace_id",workspace.id).maybeSingle(),db.from("wedding_settings").select("bride_name,groom_name,guest_estimate,engagement_music_url,wedding_music_url,countdown_background_url,countdown_background_position,countdown_background_size,countdown_background_overlay,countdown_background_height,countdown_background_position_x,countdown_background_position_y,web_theme").eq("workspace_id",workspace.id).maybeSingle()]);
- if(eventResult.error){toast(eventResult.error.message);return}
+ const eventTableMissing=eventResult.error&&(eventResult.error.code==="PGRST205"||eventResult.error.message?.toLowerCase().includes("could not find"));
+ if(eventResult.error&&!eventTableMissing){toast(eventResult.error.message)}
  const eventDates=eventResult.data||{};
- applyWeddingTheme(settingsResult.data?.web_theme||"ivory");
- let dashboardMusicUrl=settingsResult.data?.wedding_music_url||settingsResult.data?.engagement_music_url||"";
+ let localSettingsForDashboard={};
+ try{localSettingsForDashboard=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}")}catch(_error){localSettingsForDashboard={}}
+ const settings=settingsResult.data||localSettingsForDashboard;
+ applyWeddingTheme(settings?.web_theme||localSettingsForDashboard.web_theme||"ivory");
+ let dashboardMusicUrl=settings?.wedding_music_url||settings?.engagement_music_url||"";
  if(!dashboardMusicUrl){
-  try{
-   const localSettings=JSON.parse(localStorage.getItem(`weddingSettings:${workspace.id}`)||"{}");
-   dashboardMusicUrl=localSettings.wedding_music_url||localSettings.engagement_music_url||"";
-  }catch(_error){}
+  dashboardMusicUrl=localSettingsForDashboard.wedding_music_url||localSettingsForDashboard.engagement_music_url||"";
  }
  setupDashboardMusic(dashboardMusicUrl);
- const brideName=settingsResult.data?.bride_name||"Vira";
- const groomName=settingsResult.data?.groom_name||"Jamal";
+ const brideName=settings?.bride_name||localSettingsForDashboard.bride_name||activeWeddingProfile.bride||"Vira";
+ const groomName=settings?.groom_name||localSettingsForDashboard.groom_name||activeWeddingProfile.groom||"Jamal";
  if($("mobileCoupleName"))$("mobileCoupleName").innerHTML=`${escapeHtml(brideName)} <em>&amp;</em> ${escapeHtml(groomName)}`;
  let countdownBackground=settingsResult.data?.countdown_background_url||"";
  let countdownPosition=settingsResult.data?.countdown_background_position||"center";
